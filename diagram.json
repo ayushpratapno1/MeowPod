@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "author": "MeowPod",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-c3-devkitm-1",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "board-ssd1306",
+      "id": "oled",
+      "top": -60,
+      "left": 240,
+      "attrs": {
+        "i2cAddress": "0x3c"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "esp:3V3",
+      "oled:VCC",
+      "red",
+      [
+        "h40",
+        "v-30"
+      ]
+    ],
+    [
+      "esp:GND.1",
+      "oled:GND",
+      "black",
+      [
+        "h45",
+        "v-20"
+      ]
+    ],
+    [
+      "esp:4",
+      "oled:SDA",
+      "green",
+      [
+        "h75",
+        "v-10"
+      ]
+    ],
+    [
+      "esp:5",
+      "oled:SCL",
+      "blue",
+      [
+        "h85",
+        "v-5"
+      ]
+    ]
+  ],
+  "dependencies": {}
+}
