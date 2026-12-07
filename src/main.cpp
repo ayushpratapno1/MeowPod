@@ -7,6 +7,7 @@ constexpr int OLED_SDA = 4;
 constexpr int OLED_SCL = 5;
 constexpr int SCREEN_WIDTH = 128;
 constexpr int SCREEN_HEIGHT = 64;
+constexpr int FOOTER_Y = SCREEN_HEIGHT - 8;
 constexpr int OLED_RESET = -1;
 constexpr uint8_t OLED_ADDRESS = 0x3C;
 constexpr uint32_t FRAME_INTERVAL_MS = 80; // ~12.5 FPS
@@ -36,7 +37,6 @@ void changeMode(ScreenMode next) {
 
 void drawHeader(const char *label) {
   display.setTextSize(1);
-  display.setTextColor(SSD1306_WHITE);
   display.setCursor(0, 0);
   display.print(label);
   display.drawLine(0, 11, 127, 11, SSD1306_WHITE);
@@ -65,15 +65,15 @@ void drawCat(int8_t bob, bool pawUp) {
   display.drawLine(x + 20, y + 29, x + 22, y + 27, SSD1306_BLACK);
   display.drawLine(x + 7, y + 26, x - 4, y + (pawUp ? 13 : 34), SSD1306_WHITE);
   display.drawLine(x + 32, y + 26, x + 45, y + (pawUp ? 34 : 13), SSD1306_WHITE);
-  display.drawLine(x + 14, y + 34, x + (pawUp ? 11 : 17), y + 44, SSD1306_WHITE);
-  display.drawLine(x + 27, y + 34, x + (pawUp ? 30 : 24), y + 44, SSD1306_WHITE);
+  display.drawLine(x + 14, y + 34, x + (pawUp ? 11 : 17), y + 40, SSD1306_WHITE);
+  display.drawLine(x + 27, y + 34, x + (pawUp ? 30 : 24), y + 40, SSD1306_WHITE);
 }
 
 void drawIdle() {
   drawHeader("MEOWPOD  /  IDLE");
   int8_t bob = ((animationFrame / 4) % 2 == 0) ? 0 : 2;
   drawCat(bob, (animationFrame / 6) % 2 == 0);
-  display.setCursor(30, 59);
+  display.setCursor(30, FOOTER_Y);
   display.print("dance mode");
 }
 
@@ -85,10 +85,10 @@ void drawTrack(bool paused) {
   display.setTextSize(1);
   display.setCursor(0, 38);
   display.print(demoTrack.artist);
-  display.drawRect(0, 52, 128, 5, SSD1306_WHITE);
+  display.drawRect(0, 50, 128, 5, SSD1306_WHITE);
   const int fillWidth = (int)((uint64_t)124 * demoTrack.positionMs / demoTrack.durationMs);
-  display.fillRect(2, 54, fillWidth, 1, SSD1306_WHITE);
-  display.setCursor(0, 59);
+  display.fillRect(2, 52, fillWidth, 1, SSD1306_WHITE);
+  display.setCursor(0, FOOTER_Y);
   display.print("DEMO");
 }
 
@@ -121,11 +121,20 @@ void handleSerial() {
 
 void setup() {
   Serial.begin(115200);
-  Wire.begin(OLED_SDA, OLED_SCL);
-  if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDRESS)) {
+  if (!Wire.begin(OLED_SDA, OLED_SCL)) {
+    Serial.println("ERROR: I2C initialization failed");
+    while (true) delay(1000);
+  }
+  Wire.beginTransmission(OLED_ADDRESS);
+  if (Wire.endTransmission() != 0) {
     Serial.println("ERROR: SSD1306 not found (check I2C address and wiring)");
     while (true) delay(1000);
   }
+  if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDRESS, true, false)) {
+    Serial.println("ERROR: SSD1306 initialization failed");
+    while (true) delay(1000);
+  }
+  display.setTextColor(SSD1306_WHITE);
   display.setTextWrap(false);
   modeStartedAt = millis();
   Serial.println("MeowPod V0.1 | h=help");
