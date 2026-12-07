@@ -22,7 +22,7 @@
   ],
   "connections": [
     [
-      "esp:3V3",
+      "esp:3V3.1",
       "oled:VCC",
       "red",
       [
