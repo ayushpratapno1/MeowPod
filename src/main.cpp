@@ -48,7 +48,7 @@ void drawBoot() {
   display.print("MeowPod");
   display.setTextSize(1);
   display.setCursor(19, 45);
-  display.print("tiny cat energy");
+  display.print("Tiny cat energy");
 }
 
 void drawCat(int8_t bob, bool pawUp) {
@@ -74,7 +74,7 @@ void drawIdle() {
   int8_t bob = ((animationFrame / 4) % 2 == 0) ? 0 : 2;
   drawCat(bob, (animationFrame / 6) % 2 == 0);
   display.setCursor(30, FOOTER_Y);
-  display.print("dance mode");
+  display.print("Dance Mode");
 }
 
 void drawTrack(bool paused) {
