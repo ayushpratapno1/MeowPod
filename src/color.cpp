@@ -98,7 +98,10 @@ void musicBackground(){
  tft.startWrite();tft.setAddrWindow(0,0,W,H);
  for(int y=0;y<H;y+=4){
   int rows=min(4,H-y);
-  for(int j=0;j<rows;j++)for(int x=0;x<W;x++)stripe[j*W+x]=musicBg(y+j);
+  for(int j=0;j<rows;j++){
+   const uint16_t color=musicBg(y+j);
+   for(int x=0;x<W;x++)stripe[j*W+x]=color;
+  }
   tft.writePixels(stripe,rows*W,true,false);
  }
  tft.endWrite();
@@ -269,7 +272,7 @@ void loop(){
  else if(mode==Idle&&now-lastDraw>=CAT_INTERVAL){catFrame((now-entered)/CAT_INTERVAL);lastDraw=now;}
  if(now-lastStats>=5000){
   uint32_t dt=now-lastStats,df=frames-statsFramesAt;
-  Serial.printf("[perf] heap=%u min=%u largest=%u cat_frames=%u fps_x10=%u max_cat_us=%u\\n",(unsigned)ESP.getFreeHeap(),(unsigned)ESP.getMinFreeHeap(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT),(unsigned)df,(unsigned)(df*10000ULL/dt),(unsigned)maxCatUs);
+  Serial.printf("[perf] heap=%u min=%u largest=%u cat_frames=%u fps_x10=%u max_cat_us=%u\n",(unsigned)ESP.getFreeHeap(),(unsigned)ESP.getMinFreeHeap(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT),(unsigned)df,(unsigned)(df*10000ULL/dt),(unsigned)maxCatUs);
   lastStats=now;statsFramesAt=frames;maxCatUs=0;
  }
  delay(2);
