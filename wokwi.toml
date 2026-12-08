@@ -2,3 +2,4 @@
 version = 1
 firmware = '.pio/build/color_sim/firmware.bin'
 elf = '.pio/build/color_sim/firmware.elf'
+rfc2217ServerPort = 4000
