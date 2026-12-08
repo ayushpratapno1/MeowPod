@@ -6,15 +6,15 @@
     {
       "type": "board-esp32-c3-devkitm-1",
       "id": "esp",
-      "top": 0,
+      "top": 160,
       "left": 0,
       "attrs": {}
     },
     {
       "type": "wokwi-pushbutton",
       "id": "next",
-      "top": 260,
-      "left": 180,
+      "top": 410,
+      "left": 0,
       "attrs": {
         "color": "blue",
         "label": "NEXT CAT"
@@ -23,8 +23,8 @@
     {
       "type": "wokwi-pushbutton",
       "id": "play",
-      "top": 260,
-      "left": 290,
+      "top": 410,
+      "left": 150,
       "attrs": {
         "color": "green",
         "label": "PLAY/PAUSE"
@@ -33,8 +33,8 @@
     {
       "type": "wokwi-pushbutton",
       "id": "mode",
-      "top": 260,
-      "left": 400,
+      "top": 410,
+      "left": 300,
       "attrs": {
         "color": "orange",
         "label": "MODE"
@@ -43,8 +43,8 @@
     {
       "type": "wokwi-ili9341",
       "id": "tft",
-      "top": -100,
-      "left": 230,
+      "top": -220,
+      "left": 320,
       "attrs": {}
     }
   ],
@@ -53,73 +53,109 @@
       "esp:6",
       "next:1.l",
       "blue",
-      []
+      [
+        "*",
+        "v-24"
+      ]
     ],
     [
       "next:2.l",
       "esp:GND.1",
       "black",
-      []
+      [
+        "v24",
+        "*"
+      ]
     ],
     [
       "esp:7",
       "play:1.l",
       "green",
-      []
+      [
+        "*",
+        "v-24"
+      ]
     ],
     [
       "play:2.l",
       "esp:GND.1",
       "black",
-      []
+      [
+        "v24",
+        "*"
+      ]
     ],
     [
       "esp:10",
       "mode:1.l",
       "orange",
-      []
+      [
+        "*",
+        "v-24"
+      ]
     ],
     [
       "mode:2.l",
       "esp:GND.1",
       "black",
-      []
+      [
+        "v24",
+        "*"
+      ]
     ],
     [
-      "esp:3V3.1",
       "tft:VCC",
+      "esp:3V3.1",
       "red",
-      []
+      [
+        "v24",
+        "*"
+      ]
     ],
     [
-      "esp:GND.1",
       "tft:GND",
+      "esp:GND.1",
       "black",
-      []
+      [
+        "v36",
+        "*"
+      ]
     ],
     [
-      "esp:4",
       "tft:SCK",
+      "esp:4",
       "blue",
-      []
+      [
+        "v48",
+        "*"
+      ]
     ],
     [
-      "esp:5",
       "tft:MOSI",
+      "esp:5",
       "green",
-      []
+      [
+        "v60",
+        "*"
+      ]
     ],
     [
-      "esp:3",
       "tft:D/C",
+      "esp:3",
       "purple",
-      []
+      [
+        "v72",
+        "*"
+      ]
     ],
     [
-      "esp:1",
       "tft:CS",
+      "esp:1",
       "orange",
-      []
+      [
+        "v84",
+        "*"
+      ]
     ]
   ],
   "dependencies": {}
