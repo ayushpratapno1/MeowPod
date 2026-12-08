@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <cstring>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -15,6 +16,23 @@ constexpr uint32_t FRAME_INTERVAL_MS = MeowAnimations::FRAME_INTERVAL_MS;
 
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 AnimationManager animations;
+#ifndef MEOW_SIM_CONTROLS
+#define MEOW_SIM_CONTROLS 0
+#endif
+bool demoEnabled = MEOW_SIM_CONTROLS;
+uint8_t demoStep = 0;
+struct Button {
+  uint8_t pin; bool raw = HIGH; bool stable = HIGH; uint32_t changed = 0;
+  explicit Button(uint8_t p): pin(p) {}
+  void begin() { pinMode(pin, INPUT_PULLUP); }
+  bool pressed(uint32_t now) {
+    bool value = digitalRead(pin);
+    if (value != raw) { raw = value; changed = now; }
+    if (raw != stable && now - changed >= 30) { stable = raw; return stable == LOW; }
+    return false;
+  }
+};
+Button nextButton(6), playButton(7), modeButton(10);
 
 enum class ScreenMode { Boot, IdleCat, NowPlaying, Paused };
 ScreenMode mode = ScreenMode::Boot;
@@ -91,7 +109,7 @@ void renderFrame() {
 
 void printHelp() {
   Serial.println("b=boot i=idle p=playing s=paused");
-  Serial.println("1=dance 2=sleep 3=curious n=next a=toggle auto-rotate");
+  Serial.println("1=dance 2=sleep 3=curious n=next a=toggle auto-rotate d=demo");
 }
 
 void selectCat(MeowAnimations::Cat cat) {
@@ -102,11 +120,40 @@ void selectCat(MeowAnimations::Cat cat) {
   Serial.println(MeowAnimations::name(cat));
 }
 
+void startDemo() {
+  demoEnabled = true;
+  demoStep = 0;
+  animations.setAutoRotate(false, millis());
+  changeMode(ScreenMode::Boot);
+}
+void updateDemo(uint32_t now) {
+  const uint32_t durations[] = {1800, 10000, 10000, 10000, 15000, 5000};
+  if (now - modeStartedAt < durations[demoStep]) return;
+  demoStep = demoStep == 5 ? 1 : demoStep + 1;
+  if (demoStep <= 3) {
+    animations.choose(static_cast<MeowAnimations::Cat>(demoStep - 1), now);
+    changeMode(ScreenMode::IdleCat);
+  } else {
+    changeMode(demoStep == 4 ? ScreenMode::NowPlaying : ScreenMode::Paused);
+  }
+}
+void handleButtons(uint32_t now) {
+  if (!MEOW_SIM_CONTROLS) return;
+  bool next = nextButton.pressed(now), play = playButton.pressed(now), toggle = modeButton.pressed(now);
+  if (!next && !play && !toggle) return;
+  demoEnabled = false;
+  if (next) selectCat(MeowAnimations::next(animations.selected()));
+  else if (play) changeMode(mode == ScreenMode::NowPlaying ? ScreenMode::Paused : ScreenMode::NowPlaying);
+  else changeMode(mode == ScreenMode::IdleCat ? ScreenMode::NowPlaying : ScreenMode::IdleCat);
+}
+
 // Serial demo commands only; Wokwi serial input support depends on environment.
 void handleSerial() {
   while (Serial.available() > 0) {
     const char command = static_cast<char>(Serial.read());
+    if (command && std::strchr("bips123na", command)) demoEnabled = false;
     switch (command) {
+      case 'd': startDemo(); break;
       case 'b': changeMode(ScreenMode::Boot); Serial.println("BOOT"); break;
       case 'i': changeMode(ScreenMode::IdleCat); Serial.println("IDLE"); break;
       case 'p': changeMode(ScreenMode::NowPlaying); Serial.println("PLAYING (mock)"); break;
@@ -128,6 +175,7 @@ void handleSerial() {
 
 void setup() {
   Serial.begin(115200);
+  if (MEOW_SIM_CONTROLS) { nextButton.begin(); playButton.begin(); modeButton.begin(); }
   if (!Wire.begin(OLED_SDA, OLED_SCL)) {
     Serial.println("ERROR: I2C initialization failed");
     while (true) delay(1000);
@@ -144,14 +192,17 @@ void setup() {
   display.setTextWrap(false);
   modeStartedAt = millis();
   animations.reset(modeStartedAt);
-  Serial.println("MeowPod V0.2 | h=help");
+  if (demoEnabled) startDemo();
+  Serial.println("MeowPod V0.2.1 | h=help, d=demo");
   renderFrame();
 }
 
 void loop() {
   handleSerial();
   const uint32_t now = millis();
-  if (mode == ScreenMode::Boot && now - modeStartedAt >= 1800) {
+  handleButtons(now);
+  if (demoEnabled) updateDemo(now);
+  else if (mode == ScreenMode::Boot && now - modeStartedAt >= 1800) {
     changeMode(ScreenMode::IdleCat);
   }
   if (now - lastFrameAt >= FRAME_INTERVAL_MS) {

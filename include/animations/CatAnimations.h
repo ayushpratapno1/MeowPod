@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
 
 // These are original, procedural placeholder cats optimized for the 128x64 OLED.
 // The recognizable Scuba Cat meme animation requires separately prepared sprites.
