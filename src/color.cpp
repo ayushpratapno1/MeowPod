@@ -1,6 +1,6 @@
 #include <Arduino.h>
 #include <SPI.h>
-#include <math.h>
+#include "animations/MemeSprites.h"
 #include <esp_heap_caps.h>
 #include "artwork/DemoArtwork.h"
 #include <Adafruit_GFX.h>
@@ -31,7 +31,6 @@ bool dirty=true, iconDirty=false;
 int lastBar=-1;
 uint32_t lastSecond=UINT32_MAX;
 // Buffers allocated once, reused for atomic region transfers.
-GFXcanvas8 catCanvas(168,164);
 GFXcanvas8 iconCanvas(37,37);
 GFXcanvas1 timeCanvas(48,8);
 GFXcanvas1 titleCanvas(216,26);
@@ -40,12 +39,10 @@ uint16_t stripe[W*4];
 uint32_t lastTitle=0,titleEpoch=0,lastStats=0,frames=0,maxCatUs=0;
 uint32_t idleMs=0,catDrawUs=0,catTransferUs=0,catBytes=0;
 struct Rect { int x0,y0,x1,y1; }; // Exclusive right/bottom edges
-Rect previousCat{};
-bool previousCatValid=false;
-constexpr int CAT_X=36,CAT_Y=50,CAT_W=168,CAT_H=164;
+uint32_t spriteEpoch=0,spriteLoopMs=0;
+int lastSpriteFrame=-1;
 int titleWidth=0,titleBearing=0,titleOffset=-1;
 bool buffersOK=false;
-constexpr uint32_t CAT_INTERVAL=50;
 // Transfer just the requested rectangle from an indexed canvas. No additional frame buffer.
 void pushIndexedRect(GFXcanvas8& c,int x,int y,const uint16_t* palette,Rect r){
  const uint8_t* pixels=c.getBuffer();if(!pixels)return;
@@ -210,50 +207,68 @@ void music(){
  lastBar=-1;lastSecond=UINT32_MAX;
  textAt(202,238,"3:20",MUTED);progress();playbackControls();
 }
-void catFrame(uint32_t frame){
- // Compose each complete animation frame in RAM before sending it to the TFT.
- if(!catCanvas.getBuffer())return;
- constexpr uint16_t pal[]={rgb(31,26,53),rgb(255,177,92),rgb(255,121,151),BLACK,WHITE,rgb(90,67,115)};
- constexpr uint8_t bg=0,fur=1,pink=2,ink=3,white=4,ledge=5;
- uint32_t started=micros();
- catCanvas.fillScreen(bg);
- float phase=(frame%10000)*0.24f;
- int bob=cat==0?int(6+6*sinf(phase)):cat==2?int(8+8*sinf(phase*0.65f)):int(2+2*sinf(phase*0.35f));
- int x=84+(cat==0?int(8*sinf(phase*0.75f)):0),y=73-bob;
- catCanvas.fillRoundRect(x-35,y+1,70,78,32,fur);
- catCanvas.fillTriangle(x-47,y-13,x-45,y-55,x-12,y-27,fur);
- catCanvas.fillTriangle(x+47,y-13,x+45,y-55,x+12,y-27,fur);
- catCanvas.fillTriangle(x-39,y-20,x-37,y-43,x-20,y-24,pink);
- catCanvas.fillTriangle(x+39,y-20,x+37,y-43,x+20,y-24,pink);
- catCanvas.fillRoundRect(x-49,y-29,98,75,30,fur);
- if(cat==1||frame%29==0){catCanvas.drawFastHLine(x-29,y+3,16,ink);catCanvas.drawFastHLine(x+13,y+3,16,ink);}
- else{catCanvas.fillCircle(x-21,y+3,5,ink);catCanvas.fillCircle(x+21,y+3,5,ink);}
- catCanvas.fillTriangle(x-5,y+14,x+5,y+14,x,y+20,pink);
- catCanvas.drawLine(x,y+20,x-7,y+25,ink);catCanvas.drawLine(x,y+20,x+7,y+25,ink);
- if(cat==0){int swing=int(18*sinf(phase));catCanvas.fillCircle(x-42,y+36+swing,13,fur);catCanvas.fillCircle(x+42,y+36-swing,13,fur);}
- if(cat==1){catCanvas.setTextSize(2);catCanvas.setTextColor(white);catCanvas.setCursor(143,15);catCanvas.print("Z");}
- if(cat==2)catCanvas.fillRoundRect(0,140,168,22,8,ledge);
- // Union of both poses removes stale pixels as the cat moves. Z and ledge
- // are static and are included in the first full region draw after a mode/cat change.
- Rect current={x-55,y-55,x+56,y+79};
- Rect region=previousCatValid?Rect{min(current.x0,previousCat.x0),min(current.y0,previousCat.y0),
-                                  max(current.x1,previousCat.x1),max(current.y1,previousCat.y1)}
-                             :Rect{0,0,CAT_W,CAT_H};
- region.x0=max(0,region.x0);region.y0=max(0,region.y0);
- region.x1=min(CAT_W,region.x1);region.y1=min(CAT_H,region.y1);
- uint32_t composed=micros();
- pushIndexedRect(catCanvas,CAT_X,CAT_Y,pal,region);
- uint32_t finished=micros();
- previousCat=current;previousCatValid=true;
- frames++;catDrawUs+=composed-started;catTransferUs+=finished-composed;
- catBytes+=uint32_t(region.x1-region.x0)*(region.y1-region.y0)*2;
- uint32_t us=finished-started;if(us>maxCatUs)maxCatUs=us;
+#if MEOW_SPRITES_READY
+// Decode independent PackBits-style frames directly into the existing RGB565 stripe.
+// For 4-bit assets, each decoded byte contains two palette indices (high nibble first).
+void drawSprite(const MeowSprites::Sprite& sp,uint16_t frame){
+ uint32_t started=micros(),begin=pgm_read_dword(sp.offsets+frame),end=pgm_read_dword(sp.offsets+frame+1);
+ uint32_t pixelCount=uint32_t(sp.w)*sp.h,produced=0;
+ uint16_t palette[32];
+ for(int i=0;i<(sp.bits==4?16:32);i++)palette[i]=pgm_read_word(sp.palette+i);
+ size_t used=0;
+ uint32_t decodeUs=0,transferUs=0,mark=micros();
+ tft.startWrite();tft.setAddrWindow((W-sp.w)/2,50+(164-sp.h)/2,sp.w,sp.h);
+ auto flush=[&](){
+  uint32_t t=micros();decodeUs+=t-mark;
+  tft.writePixels(stripe,used,true,false);used=0;
+  mark=micros();transferUs+=mark-t;
+ };
+ auto emit=[&](uint8_t value){
+  if(produced>=pixelCount)return;
+  stripe[used++]=palette[value&(sp.bits==4?15:31)];produced++;
+  if(used==sizeof(stripe)/sizeof(stripe[0]))flush();
+ };
+ auto unpack=[&](uint8_t value){
+  if(sp.bits==4){emit(value>>4);emit(value&15);}else emit(value);
+ };
+ for(uint32_t p=begin;p<end&&produced<pixelCount;){
+  uint8_t command=pgm_read_byte(sp.data+p++);unsigned n=(command&127)+1;
+  if(command&128){if(p>=end)break;uint8_t v=pgm_read_byte(sp.data+p++);while(n--)unpack(v);}
+  else{while(n--&&p<end)unpack(pgm_read_byte(sp.data+p++));}
+ }
+ if(used)flush();
+ tft.endWrite();
+ if(produced!=pixelCount){Serial.println("WARN: sprite decode length mismatch");return;}
+ uint32_t elapsed=micros()-started;
+ frames++;catDrawUs+=decodeUs;catTransferUs+=transferUs;
+ catBytes+=pixelCount*2;if(elapsed>maxCatUs)maxCatUs=elapsed;
 }
+void spriteTick(uint32_t now){
+ const auto& sp=MeowSprites::get(cat);
+ if(!spriteLoopMs)return;
+ uint32_t phase=(now-spriteEpoch)%spriteLoopMs;
+ uint16_t frame=0;
+ for(;frame+1<sp.count;frame++){
+  uint16_t ms=pgm_read_word(sp.ms+frame);if(phase<ms)break;phase-=ms;
+ }
+ if(lastSpriteFrame==int(frame))return;
+ drawSprite(sp,frame);lastSpriteFrame=frame;
+}
+#else
+void spriteTick(uint32_t){}
+#endif
 void idle(){
- previousCatValid=false;
  background(rgb(31,26,53));textAt(14,12,"MEOWPOD",rgb(195,178,245),2);
- center(239,cat==0?"JUST VIBING":cat==1?"SLEEPY CAT":"PEEK-A-BOO",WHITE,2);
- center(262,"IDLE MODE",MUTED,1);catFrame(0);
+ center(239,cat==0?"SCUBA CAT":cat==1?"BANANA CAT":"HAPPY DANCE",WHITE,2);
+ center(262,"IDLE MODE",MUTED,1);
+#if MEOW_SPRITES_READY
+ const auto& sp=MeowSprites::get(cat);
+ spriteLoopMs=0;for(uint16_t i=0;i<sp.count;i++)spriteLoopMs+=pgm_read_word(sp.ms+i);
+ spriteEpoch=millis();lastSpriteFrame=-1;spriteTick(spriteEpoch);
+#else
+ center(110,"INSTALL SPRITE PACK",WHITE,1);
+ center(126,"See V0.5 docs",MUTED,1);
+#endif
 }
 void render(){
  if(mode==Boot){background(rgb(22,21,35));center(108,"MeowPod",WHITE,4);center(160,"Tiny cat energy",MUTED,1);}
@@ -277,11 +292,14 @@ void setup(){
  tft.init(240,280);tft.setSPISpeed(SPI_HZ);
 #endif
  tft.setRotation(0);tft.setTextWrap(false);tft.fillScreen(BLACK);
- buffersOK=catCanvas.getBuffer()&&iconCanvas.getBuffer()&&timeCanvas.getBuffer()&&titleCanvas.getBuffer();
+ buffersOK=iconCanvas.getBuffer()&&timeCanvas.getBuffer()&&titleCanvas.getBuffer();
  if(!buffersOK) Serial.println("WARN: rendering buffer allocation failed");
  entered=lastClock=millis();render();
- Serial.printf("MeowPod V0.4.1 | SPI=%u MHz | free heap=%u bytes\r\n",(unsigned)(SPI_HZ/1000000),(unsigned)ESP.getFreeHeap());
+ Serial.printf("MeowPod V0.5 | SPI=%u MHz | free heap=%u bytes\r\n",(unsigned)(SPI_HZ/1000000),(unsigned)ESP.getFreeHeap());
  lastStats=lastClock=millis();
+#if !MEOW_SPRITES_READY
+ Serial.println("WARN: install V0.5 sprite pack; music demo remains available");
+#endif
 }
 void loop(){
  uint32_t now=millis(),elapsed=now-lastClock;lastClock=now;
@@ -301,7 +319,7 @@ void loop(){
   if(mode==Playing&&now-lastDraw>=40){progress();lastDraw=now;}
   if(now-lastTitle>=45){titleFrame(now);lastTitle=now;}
  }
- else if(mode==Idle&&now-lastDraw>=CAT_INTERVAL){catFrame((now-entered)/CAT_INTERVAL);lastDraw=now;}
+ else if(mode==Idle){spriteTick(millis());}
  if(now-lastStats>=5000){
   const char* label=mode==Idle?"idle":mode==Playing?"playing":mode==Paused?"paused":"boot";
   Serial.printf("[perf] mode=%s heap=%u min=%u largest=%u idle_ms=%u cat_frames=%u idle_fps_x10=%u max_cat_us=%u avg_draw_us=%u avg_spi_us=%u avg_cat_bytes=%u\r\n",
