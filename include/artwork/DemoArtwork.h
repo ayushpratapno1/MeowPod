@@ -1,7 +1,7 @@
 #pragma once
+#include <Arduino.h>
+namespace MeowArtwork {struct Art {const uint32_t* offsets;const uint8_t* data;};}
 #include "Sunset.h"
 #include "Rose.h"
 #include "Midnight.h"
-namespace MeowArtwork {
-inline const uint16_t* get(uint8_t service){switch(service){case 1:return Rose;case 2:return Midnight;default:return Sunset;}}
-}
+namespace MeowArtwork {inline const Art& get(uint8_t s){return s==0?Sunset:s==1?Rose:Midnight;}}

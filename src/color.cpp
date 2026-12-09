@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <SPI.h>
+#include "MeowCodec.h"
 #include "animations/MemeSprites.h"
 #include <esp_heap_caps.h>
 #include "artwork/DemoArtwork.h"
@@ -34,13 +35,18 @@ uint32_t lastSecond=UINT32_MAX;
 GFXcanvas8 iconCanvas(37,37);
 GFXcanvas1 timeCanvas(48,8);
 GFXcanvas1 titleCanvas(216,26);
-// Four RGB565 rows shared by all renderers. Blocking SPI writes permit reuse.
-uint16_t stripe[W*4];
+// Shared eight-row RGB565 transfer buffer and independent block scratch.
+alignas(4) uint16_t stripe[W*8];
+uint8_t blockScratch[2560];
+uint32_t palettePairs[256];
+uint32_t spriteEnds[95];
 uint32_t lastTitle=0,titleEpoch=0,lastStats=0,frames=0,maxCatUs=0;
 uint32_t idleMs=0,catDrawUs=0,catTransferUs=0,catBytes=0;
 struct Rect { int x0,y0,x1,y1; }; // Exclusive right/bottom edges
-uint32_t spriteEpoch=0,spriteLoopMs=0;
-int lastSpriteFrame=-1;
+uint32_t spriteEpoch=0,spriteLoopMs=0,lastOrdinal=UINT32_MAX;
+struct CatStats{uint32_t ms=0,frames=0,skips=0,wire=0,draw=0,spi=0,maxUs=0,bytes=0;};
+CatStats catStats[3];
+bool spriteFault=false;
 int titleWidth=0,titleBearing=0,titleOffset=-1;
 bool buffersOK=false;
 // Transfer just the requested rectangle from an indexed canvas. No additional frame buffer.
@@ -108,31 +114,33 @@ uint16_t musicBg(int y){
  if(y>=186)return t.bg;
  return mix565(mix565(t.bg,t.art,1,3),t.bg,y,186);
 }
+bool decodeArt(const MeowArtwork::Art& art,int block){
+ uint32_t begin=art.offsets[block],end=art.offsets[block+1];
+ return MeowCodec::decode(art.data+begin,end-begin,blockScratch,2560);
+}
 void musicBackground(){
+ // Compose cover and gradient together, avoiding the intermediate blank cover.
+ const auto& art=MeowArtwork::get(service);bool good=true;
  tft.startWrite();tft.setAddrWindow(0,0,W,H);
- for(int y=0;y<H;y+=4){
-  int rows=min(4,H-y);
+ for(int y=0;y<H;y+=8){
+  int rows=min(8,H-y);
   for(int j=0;j<rows;j++){
-   const uint16_t color=musicBg(y+j);
-   for(int x=0;x<W;x++)stripe[j*W+x]=color;
+   int yy=y+j;uint16_t bg=musicBg(yy);
+   uint16_t* dst=stripe+j*W;
+   for(int x=0;x<W;x++)dst[x]=bg;
+   if(yy>=25&&yy<185){
+    int ay=yy-25;
+    if(ay%8==0)good=decodeArt(art,ay/8);
+    if(good){
+     const uint8_t* src=blockScratch+(ay%8)*320;
+     for(int x=0;x<160;x++){
+      int dx=x<10?9-x:x>=150?x-150:0,dy=ay<10?9-ay:ay>=150?ay-150:0;
+      if(!(dx&&dy&&dx*dx+dy*dy>=100))dst[40+x]=uint16_t(src[x*2])|(uint16_t(src[x*2+1])<<8);
+     }
+    }
+   }
   }
   tft.writePixels(stripe,rows*W,true,false);
- }
- tft.endWrite();
-}
-void artwork(){
- // Native 160x160 RGB565 cover in flash. Rounded corners are composed per row.
- const uint16_t* art=MeowArtwork::get(service);
- constexpr int A=160,X=40,Y=25,R=10;
- tft.startWrite();tft.setAddrWindow(X,Y,A,A);
- for(int y=0;y<A;y+=4){
-  int rows=min(4,A-y);
-  for(int j=0;j<rows;j++)for(int x=0;x<A;x++){
-   int yy=y+j,dx=x<R?R-1-x:x>=A-R?x-(A-R):0;
-   int dy=yy<R?R-1-yy:yy>=A-R?yy-(A-R):0;
-   stripe[j*A+x]=dx&&dy&&dx*dx+dy*dy>=R*R?musicBg(Y+yy):pgm_read_word(art+yy*A+x);
-  }
-  tft.writePixels(stripe,rows*A,true,false);
  }
  tft.endWrite();
 }
@@ -202,73 +210,67 @@ void progress(){
  }
 }
 void music(){
- const Theme& t=themes[service];musicBackground();serviceMark();artwork();initTitle();
+ const Theme& t=themes[service];musicBackground();serviceMark();initTitle();
  textAt(14,216,t.artist,MUTED);
  lastBar=-1;lastSecond=UINT32_MAX;
  textAt(202,238,"3:20",MUTED);progress();playbackControls();
 }
-#if MEOW_SPRITES_READY
-// Decode independent PackBits-style frames directly into the existing RGB565 stripe.
-// For 4-bit assets, each decoded byte contains two palette indices (high nibble first).
-void drawSprite(const MeowSprites::Sprite& sp,uint16_t frame){
- uint32_t started=micros(),begin=pgm_read_dword(sp.offsets+frame),end=pgm_read_dword(sp.offsets+frame+1);
- uint32_t pixelCount=uint32_t(sp.w)*sp.h,produced=0;
- uint16_t palette[32];
- for(int i=0;i<(sp.bits==4?16:32);i++)palette[i]=pgm_read_word(sp.palette+i);
- size_t used=0;
- uint32_t decodeUs=0,transferUs=0,mark=micros();
- tft.startWrite();tft.setAddrWindow((W-sp.w)/2,50+(164-sp.h)/2,sp.w,sp.h);
- auto flush=[&](){
-  uint32_t t=micros();decodeUs+=t-mark;
-  tft.writePixels(stripe,used,true,false);used=0;
-  mark=micros();transferUs+=mark-t;
- };
- auto emit=[&](uint8_t value){
-  if(produced>=pixelCount)return;
-  stripe[used++]=palette[value&(sp.bits==4?15:31)];produced++;
-  if(used==sizeof(stripe)/sizeof(stripe[0]))flush();
- };
- auto unpack=[&](uint8_t value){
-  if(sp.bits==4){emit(value>>4);emit(value&15);}else emit(value);
- };
- for(uint32_t p=begin;p<end&&produced<pixelCount;){
-  uint8_t command=pgm_read_byte(sp.data+p++);unsigned n=(command&127)+1;
-  if(command&128){if(p>=end)break;uint8_t v=pgm_read_byte(sp.data+p++);while(n--)unpack(v);}
-  else{while(n--&&p<end)unpack(pgm_read_byte(sp.data+p++));}
+// Precomputed dirty bounds are valid only for the immediately preceding source frame.
+bool drawSprite(const MeowSprites::Sprite& sp,uint16_t frame,bool sequential){
+ uint32_t started=micros(),transferUs=0;
+ Rect r={0,0,sp.w,sp.h};
+ if(sequential){const uint8_t* b=sp.bounds+frame*4;r={b[0],b[1],b[2],b[3]};}
+ auto& st=catStats[cat];
+ if(r.x0==r.x1||r.y0==r.y1){st.frames++;frames++;return true;}
+ const int pitch=sp.w*sp.bits/8,bw=r.x1-r.x0;
+ const int blockCount=(sp.h+31)/32;
+ bool ok=true;tft.startWrite();tft.setAddrWindow((W-sp.w)/2+r.x0,50+(164-sp.h)/2+r.y0,bw,r.y1-r.y0);
+ for(int by=r.y0/32;by<=(r.y1-1)/32;by++){
+  int y0=by*32,blockRows=min(32,int(sp.h)-y0),index=frame*blockCount+by;
+  uint32_t begin=sp.offsets[index],end=sp.offsets[index+1];
+  if(!MeowCodec::decode(sp.data+begin,end-begin,blockScratch,blockRows*pitch)){ok=false;break;}
+  for(int row=max(r.y0,y0);row<min(r.y1,y0+blockRows);){
+   int rows=min(8,min(r.y1,y0+blockRows)-row);
+   for(int j=0;j<rows;j++){
+    const uint8_t* p=blockScratch+(row-y0+j)*pitch;
+    uint16_t* d=stripe+j*bw;
+    if(sp.bits==4){
+     p+=r.x0/2;
+     for(int k=0;k<bw/2;k++){uint32_t pair=palettePairs[p[k]];memcpy(d+2*k,&pair,4);}
+    }else{p+=r.x0;for(int k=0;k<bw;k++)d[k]=sp.palette[p[k]];}
+   }
+   uint32_t t=micros();tft.writePixels(stripe,rows*bw,true,false);transferUs+=micros()-t;row+=rows;
+  }
  }
- if(used)flush();
  tft.endWrite();
- if(produced!=pixelCount){Serial.println("WARN: sprite decode length mismatch");return;}
- uint32_t elapsed=micros()-started;
- frames++;catDrawUs+=decodeUs;catTransferUs+=transferUs;
- catBytes+=pixelCount*2;if(elapsed>maxCatUs)maxCatUs=elapsed;
+ if(!ok){Serial.println("WARN: invalid sprite block");return false;}
+ uint32_t elapsed=micros()-started,bytes=uint32_t(bw)*(r.y1-r.y0)*2;
+ frames++;catDrawUs+=elapsed-transferUs;catTransferUs+=transferUs;catBytes+=bytes;if(elapsed>maxCatUs)maxCatUs=elapsed;
+ st.frames++;st.wire++;st.draw+=elapsed-transferUs;st.spi+=transferUs;st.bytes+=bytes;if(elapsed>st.maxUs)st.maxUs=elapsed;
+ return true;
 }
 void spriteTick(uint32_t now){
+ if(!spriteLoopMs||spriteFault)return;
  const auto& sp=MeowSprites::get(cat);
- if(!spriteLoopMs)return;
- uint32_t phase=(now-spriteEpoch)%spriteLoopMs;
- uint16_t frame=0;
- for(;frame+1<sp.count;frame++){
-  uint16_t ms=pgm_read_word(sp.ms+frame);if(phase<ms)break;phase-=ms;
- }
- if(lastSpriteFrame==int(frame))return;
- drawSprite(sp,frame);lastSpriteFrame=frame;
+ uint32_t elapsed=now-spriteEpoch,phase=elapsed%spriteLoopMs;
+ uint16_t low=0,high=sp.count;
+ while(low<high){uint16_t mid=(low+high)/2;if(phase<spriteEnds[mid])high=mid;else low=mid+1;}
+ uint16_t frame=low;uint32_t ordinal=(elapsed/spriteLoopMs)*sp.count+frame;
+ if(ordinal==lastOrdinal)return;
+ bool sequential=lastOrdinal!=UINT32_MAX&&ordinal==lastOrdinal+1;
+ if(lastOrdinal!=UINT32_MAX&&ordinal>lastOrdinal+1)catStats[cat].skips+=ordinal-lastOrdinal-1;
+ if(drawSprite(sp,frame,sequential))lastOrdinal=ordinal;else spriteFault=true;
 }
-#else
-void spriteTick(uint32_t){}
-#endif
 void idle(){
  background(rgb(31,26,53));textAt(14,12,"MEOWPOD",rgb(195,178,245),2);
  center(239,cat==0?"SCUBA CAT":cat==1?"BANANA CAT":"HAPPY DANCE",WHITE,2);
  center(262,"IDLE MODE",MUTED,1);
-#if MEOW_SPRITES_READY
  const auto& sp=MeowSprites::get(cat);
- spriteLoopMs=0;for(uint16_t i=0;i<sp.count;i++)spriteLoopMs+=pgm_read_word(sp.ms+i);
- spriteEpoch=millis();lastSpriteFrame=-1;spriteTick(spriteEpoch);
-#else
- center(110,"INSTALL SPRITE PACK",WHITE,1);
- center(126,"See V0.5 docs",MUTED,1);
-#endif
+ spriteLoopMs=0;spriteFault=false;
+ if(sp.count>sizeof(spriteEnds)/sizeof(spriteEnds[0])){spriteFault=true;return;}
+ for(uint16_t i=0;i<sp.count;i++){spriteLoopMs+=sp.ms[i];spriteEnds[i]=spriteLoopMs;}
+ if(sp.bits==4)for(unsigned i=0;i<256;i++)palettePairs[i]=uint32_t(sp.palette[i>>4])|(uint32_t(sp.palette[i&15])<<16);
+ spriteEpoch=millis();lastOrdinal=UINT32_MAX;spriteTick(spriteEpoch);
 }
 void render(){
  if(mode==Boot){background(rgb(22,21,35));center(108,"MeowPod",WHITE,4);center(160,"Tiny cat energy",MUTED,1);}
@@ -295,16 +297,13 @@ void setup(){
  buffersOK=iconCanvas.getBuffer()&&timeCanvas.getBuffer()&&titleCanvas.getBuffer();
  if(!buffersOK) Serial.println("WARN: rendering buffer allocation failed");
  entered=lastClock=millis();render();
- Serial.printf("MeowPod V0.5 | SPI=%u MHz | free heap=%u bytes\r\n",(unsigned)(SPI_HZ/1000000),(unsigned)ESP.getFreeHeap());
+ Serial.printf("MeowPod V0.5.1 | SPI=%u MHz | free heap=%u bytes\r\n",(unsigned)(SPI_HZ/1000000),(unsigned)ESP.getFreeHeap());
  lastStats=lastClock=millis();
-#if !MEOW_SPRITES_READY
- Serial.println("WARN: install V0.5 sprite pack; music demo remains available");
-#endif
 }
 void loop(){
  uint32_t now=millis(),elapsed=now-lastClock;lastClock=now;
- if(mode==Idle)idleMs+=elapsed;
- if(mode==Playing){pos+=elapsed;if(pos>=200000)pos=0;}
+ if(mode==Idle){idleMs+=elapsed;catStats[cat].ms+=elapsed;}
+ if(mode==Playing){pos=(pos+uint64_t(elapsed))%200000;}
 #if MEOW_COLOR_SIM
  bool n=next.poll(now),p=play.poll(now),m=toggle.poll(now);
  if(n||p||m){automatic=false;
@@ -317,9 +316,10 @@ void loop(){
  else if(isMusic(mode)){
   if(iconDirty){playbackIcon();progress();}
   if(mode==Playing&&now-lastDraw>=40){progress();lastDraw=now;}
-  if(now-lastTitle>=45){titleFrame(now);lastTitle=now;}
+  if(titleWidth>216&&now-lastTitle>=45){titleFrame(now);lastTitle=now;}
  }
  else if(mode==Idle){spriteTick(millis());}
+ now=millis();
  if(now-lastStats>=5000){
   const char* label=mode==Idle?"idle":mode==Playing?"playing":mode==Paused?"paused":"boot";
   Serial.printf("[perf] mode=%s heap=%u min=%u largest=%u idle_ms=%u cat_frames=%u idle_fps_x10=%u max_cat_us=%u avg_draw_us=%u avg_spi_us=%u avg_cat_bytes=%u\r\n",
@@ -328,6 +328,11 @@ void loop(){
    (unsigned)idleMs,(unsigned)frames,(unsigned)(idleMs?frames*10000ULL/idleMs:0),
    (unsigned)maxCatUs,(unsigned)(frames?catDrawUs/frames:0),
    (unsigned)(frames?catTransferUs/frames:0),(unsigned)(frames?catBytes/frames:0));
+  for(uint8_t i=0;i<3;i++){
+   const auto& st=catStats[i];if(!st.ms&&!st.frames)continue;
+   Serial.printf("[cat] name=%s ms=%u presented=%u skipped=%u wire=%u fps_x10=%u avg_decode_us=%u avg_spi_us=%u max_us=%u avg_bytes=%u\r\n",i==0?"scuba":i==1?"banana":"happy",(unsigned)st.ms,(unsigned)st.frames,(unsigned)st.skips,(unsigned)st.wire,(unsigned)(st.ms?st.frames*10000ULL/st.ms:0),(unsigned)(st.wire?st.draw/st.wire:0),(unsigned)(st.wire?st.spi/st.wire:0),(unsigned)st.maxUs,(unsigned)(st.wire?st.bytes/st.wire:0));
+   catStats[i]=CatStats{};
+  }
   lastStats=now;frames=0;idleMs=0;maxCatUs=0;catDrawUs=0;catTransferUs=0;catBytes=0;
  }
  delay(2);
