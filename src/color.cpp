@@ -2,6 +2,7 @@
 #include <SPI.h>
 #include "MeowCodec.h"
 #include "MeowLink.h"
+#include "MeowArtRice.h"
 #include "animations/MemeSprites.h"
 #include <esp_heap_caps.h>
 #ifndef MEOW_DEMO_ART
@@ -364,9 +365,9 @@ void packet(const MeowLink::Packet& p){
   if(n){err("LENGTH");return;}
   automatic=false;hostActive=true;toIdle();
 #if MEOW_COLOR_SIM
-  ok("V1_PACK_W4");
+  ok("V1_RICE_W4");
 #else
-  ok("V1_PACK_W1");
+  ok("V1_RICE_W1");
 #endif
   return;
  }
@@ -420,6 +421,13 @@ void packet(const MeowLink::Packet& p){
   if(!MeowCodec::decode(d+10,n-10,blockScratch,count)){err("ART_CODEC");return;}
   memcpy(hostArt+received,blockScratch,count);
   artCrc=crcUpdate(artCrc,blockScratch,count);received+=count;ok();return;
+ }
+ case ArtRice:{
+  if(n<=10||!receivingArt||u32(d)!=receivingArt||u32(d+4)!=received){err("ART_OFFSET");return;}
+  uint16_t count=u16(d+8);
+  if(!count||count>sizeof(blockScratch)||size_t(count)>ART_SIZE-received||(received&1)||(count&1)){err("ART_SIZE");return;}
+  if(!MeowArtRice::decode(d+10,n-10,hostArt,ART_SIZE,received,count)){err("ART_CODEC");return;}
+  artCrc=crcUpdate(artCrc,hostArt+received,count);received+=count;ok();return;
  }
  case ArtEnd:{
   if(n!=4||!receivingArt||u32(d)!=receivingArt){err("ART_ID");return;}

@@ -1,6 +1,9 @@
 import struct
 import unittest
 import zlib
+import io
+import random
+from art_rice import RiceImage, decode_rice
 from unittest.mock import patch
 from meowpod_serial import Cmd, frame, track_payload, prepare_art, text_bytes, Link, artwork_packets, unpack
 
@@ -60,5 +63,41 @@ class ProtocolTests(unittest.TestCase):
         connect.return_value.read_until.side_effect=[b"MP ACK 1 OK DONE\r\n",b"MP ACK 2 OK DONE\r\n"]
         self.assertEqual(link.exchange([(Cmd.PING,b""),(Cmd.PING,b"")]),["DONE","DONE"])
         connect.return_value.write.assert_called_once_with(frame(Cmd.PING,1)+frame(Cmd.PING,2))
+        link.close()
+    def test_rice_roundtrip(self):
+        data=struct.pack("<25600H",*((((i//160)%32)<<11)|(((i%160)//3%64)<<5)|(i%32) for i in range(25600)))
+        rice=RiceImage(data)
+        for start,size in ((0,512),(510,640),(1920,1280),(49920,1280)):
+            block=rice.encode(start,size,limit=4096)
+            self.assertEqual(decode_rice(block,data[:start],size),data[start:start+size])
+            with self.assertRaises(ValueError):decode_rice(block[:-1],data[:start],size)
+    def test_rice_plan(self):
+        rng=random.Random(7)
+        data=struct.pack("<25600H",*((((i//160)%32)<<11)|(((i%160)//3%64)<<5)|rng.randrange(4) for i in range(25600)))
+        ident=zlib.crc32(data)
+        baseline=list(artwork_packets(ident,data))
+        commands=list(artwork_packets(ident,data,True,True))
+        restored=bytearray()
+        self.assertTrue(any(cmd==Cmd.ART_RICE for cmd,_ in commands))
+        self.assertLess(sum(len(p)+12 for _,p in commands),sum(len(p)+12 for _,p in baseline))
+        for cmd,payload in commands:
+            aid,offset=struct.unpack("<II",payload[:8])
+            self.assertEqual((aid,offset),(ident,len(restored)))
+            self.assertLessEqual(len(payload),520)
+            if cmd==Cmd.ART_CHUNK:raw=payload[8:]
+            else:
+                size=struct.unpack("<H",payload[8:10])[0]
+                raw=decode_rice(payload[10:],bytes(restored),size) if cmd==Cmd.ART_RICE else unpack(payload[10:])
+                self.assertEqual(len(raw),size)
+            restored.extend(raw)
+        self.assertEqual(restored,data)
+    @patch("serial.serial_for_url")
+    def test_diagnostics_to_file(self,connect):
+        stream=io.StringIO();link=Link("rfc2217://localhost:4000",True,stream)
+        connect.return_value.read_until.side_effect=[b"[perf] sample\r\n",b"MP EVENT NEXT\r\n",b"MP ACK 1 OK DONE\r\n"]
+        self.assertEqual(link.request(Cmd.PING),"DONE")
+        self.assertIn("[perf] sample",stream.getvalue())
+        self.assertIn("MP EVENT NEXT",stream.getvalue())
+        self.assertEqual(link.events,["NEXT"])
         link.close()
 if __name__=="__main__":unittest.main()

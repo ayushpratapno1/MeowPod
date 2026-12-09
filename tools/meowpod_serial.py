@@ -10,6 +10,7 @@ import zlib
 from enum import IntEnum
 from pathlib import Path
 from asset_codec import pack, unpack
+from art_rice import RiceImage
 
 MAX_DURATION = 86_400_000
 ART_SIZE = 51_200
@@ -17,7 +18,7 @@ SERVICES = {"spotify": 0, "youtube": 1, "apple": 2, "other": 3}
 
 class Cmd(IntEnum):
     HELLO=1; TRACK=2; STATE=3; ART_BEGIN=4; ART_CHUNK=5; ART_END=6
-    IDLE=7; DEMO=8; PING=9; ART_ABORT=10; ART_PACKED=11
+    IDLE=7; DEMO=8; PING=9; ART_ABORT=10; ART_PACKED=11; ART_RICE=12
 
 def frame(cmd, seq, payload=b""):
     if len(payload)>520:
@@ -65,33 +66,45 @@ def track_payload(ident,art_id,duration,position,color,service,playing,title,art
         raise ValueError("invalid track fields")
     return struct.pack("<IIIIHBBBB",ident,art_id,duration,position,color,service,int(playing),len(title),len(artist))+title+artist
 
-def artwork_packets(art_id,raw,packed=True):
-    """Plan contiguous raw or independent lossless blocks, each <=520 payload bytes."""
-    offset=0
-    while offset<len(raw):
-        if packed:
-            for count in (2560,1280,640,512):
-                block=raw[offset:offset+count]
-                encoded=pack(block)
-                # Prefer packed only when smaller than equivalent raw transfer(s).
-                raw_wire=len(block)+20*((len(block)+511)//512)
-                if len(encoded)<=510 and len(encoded)+22<raw_wire:
-                    yield Cmd.ART_PACKED,struct.pack("<IIH",art_id,offset,len(block))+encoded
-                    offset+=len(block)
-                    break
-            else:
+def artwork_packets(art_id,raw,packed=True,rice=False):
+    """Choose a lossless plan; never exceed the original framed byte count."""
+    def plan(predictor=None):
+        offset=0;result=[]
+        while offset<len(raw):
+            selected=None
+            if packed:
+                counts=(2560,1920,1280,960,640,512) if predictor else (2560,1280,640,512)
+                for count in counts:
+                    block=raw[offset:offset+count]
+                    encoded=pack(block)
+                    cmd=Cmd.ART_PACKED
+                    if predictor:
+                        candidate=predictor.encode(offset,len(block))
+                        if candidate is not None and len(candidate)<len(encoded):
+                            encoded=candidate;cmd=Cmd.ART_RICE
+                    raw_wire=len(block)+20*((len(block)+511)//512)
+                    if len(encoded)<=510 and len(encoded)+22<raw_wire:
+                        selected=(cmd,struct.pack("<IIH",art_id,offset,len(block))+encoded)
+                        offset+=len(block)
+                        break
+            if selected is None:
                 block=raw[offset:offset+512]
-                yield Cmd.ART_CHUNK,struct.pack("<II",art_id,offset)+block
+                selected=(Cmd.ART_CHUNK,struct.pack("<II",art_id,offset)+block)
                 offset+=len(block)
-        else:
-            block=raw[offset:offset+512]
-            yield Cmd.ART_CHUNK,struct.pack("<II",art_id,offset)+block
-            offset+=len(block)
+            result.append(selected)
+        return result
+    base=plan()
+    # A complete 20-packet plan already uses the maximum decoded block size.
+    if rice and packed and len(base)>20:
+        alternative=plan(RiceImage(raw))
+        score=lambda p:(sum(len(payload)+12 for _,payload in p),len(p))
+        if score(alternative)<score(base):base=alternative
+    yield from base
 
 class ProtocolError(RuntimeError): pass
 
 class Link:
-    def __init__(self,port,verbose=False):
+    def __init__(self,port,verbose=False,log_file=None):
         import serial
         # PySerial RFC2217 does not implement write_timeout. Local COM ports do.
         options=dict(baudrate=115200,timeout=0.2)
@@ -100,7 +113,11 @@ class Link:
         self.port=serial.serial_for_url(port,**options)
         self.lock=threading.RLock();self.seq=0;self.verbose=verbose;self.partial=bytearray()
         self.events=[];self.closed=False
-        self.packed=False;self.window=1
+        self.packed=False;self.rice=False;self.window=1
+        self.log_file=log_file
+    def diagnostic(self,line):
+        if self.verbose and self.log_file is not None:
+            print(line,file=self.log_file,flush=True)
     def close(self):
         self.closed=True
         self.port.close()
@@ -125,7 +142,7 @@ class Link:
                 if not self.partial.endswith(b"\n"):continue
                 line=self.partial.decode("utf-8","replace").strip();self.partial.clear()
                 if line.startswith("MP EVENT "):
-                    event=line[9:];self.events.append(event);print("\nDevice event:",event,flush=True)
+                    event=line[9:];self.events.append(event);self.diagnostic(line)
                 elif line.startswith("MP ACK "):
                     fields=line.split(maxsplit=4)
                     if len(fields)!=5:continue
@@ -135,7 +152,7 @@ class Link:
                     cmd=pending.pop(seq)
                     if fields[3]!="OK":failures.append(f"{cmd.name}: {fields[4]}")
                     replies[seq]=fields[4]
-                elif self.verbose:print(line,flush=True)
+                else:self.diagnostic(line)
             if pending:
                 raise TimeoutError("Missing ACK(s): "+", ".join(f"{cmd.name}/{seq}" for seq,cmd in pending.items()))
             if failures:raise ProtocolError("; ".join(failures))
@@ -148,7 +165,7 @@ class Link:
         with self.lock:
             if self.request(Cmd.ART_BEGIN,struct.pack("<I",art_id))=="CACHED":return False
             try:
-                commands=list(artwork_packets(art_id,raw,self.packed))
+                commands=list(artwork_packets(art_id,raw,self.packed,self.rice))
                 wire_bytes=sum(len(payload)+12 for _,payload in commands)
                 print(f"Artwork transfer: {len(commands)} packets, {wire_bytes:,} framed bytes, window={self.window}.",flush=True)
                 for offset in range(0,len(commands),self.window):
@@ -167,8 +184,9 @@ class Session:
     def hello(self):
         with self.link.lock:
             reply=self.link.request(Cmd.HELLO)
-            self.link.packed=reply in ("V1_PACK_W4","V1_PACK_W1")
-            self.link.window=4 if reply=="V1_PACK_W4" else 1
+            self.link.packed=reply in ("V1_PACK_W4","V1_PACK_W1","V1_RICE_W4","V1_RICE_W1")
+            self.link.rice=reply in ("V1_RICE_W4","V1_RICE_W1")
+            self.link.window=4 if reply in ("V1_PACK_W4","V1_RICE_W4") else 1
             print(f"MeowLink: {reply}; artwork window={self.link.window}.")
             self.claimed=True;self.ident=0;self.playing=False
     def current(self):
@@ -187,13 +205,16 @@ class Session:
                     t=time.monotonic();self.link.upload(art,raw)
                     print(f"Verified 160x160 artwork uploaded in {time.monotonic()-t:.1f}s.")
             print("Track accepted:",title)
-    def state(self,playing=None,position=None):
+    def state(self,playing=None,position=None,announce=True):
         with self.link.lock:
             if not self.ident:raise ValueError("Load a track first")
             p=self.current() if position is None else max(0,min(position,self.duration or MAX_DURATION))
             play=self.playing if playing is None else playing
             self.link.request(Cmd.STATE,struct.pack("<IIB",self.ident,p,int(play)))
             self.position=p;self.playing=play;self.anchor=time.monotonic()
+            message=f"{'Playing' if play else 'Paused'} at {p//60000}:{p//1000%60:02d} (device acknowledged)."
+            if announce:print(message)
+            else:self.link.diagnostic(message)
     def idle(self,demo=False):
         with self.link.lock:
             self.link.request(Cmd.DEMO if demo else Cmd.IDLE)
@@ -206,8 +227,8 @@ class Session:
                     self.link.request(Cmd.PING)
                     events,self.link.events=self.link.events,[]
                     for event in events:
-                        if event=="TOGGLE" and self.ident:self.state(playing=not self.playing)
-                        elif event=="NEXT":print("NEXT received; use load to simulate the next track.",flush=True)
+                        if event=="TOGGLE" and self.ident:self.state(playing=not self.playing,announce=False)
+                        elif event=="NEXT":self.link.diagnostic("NEXT received; use load to simulate the next track.")
             except Exception as exc:
                 print("\nLink heartbeat failed:",exc,flush=True)
                 self.claimed=False;self.ident=0
@@ -217,6 +238,7 @@ HELP="""Commands:
   sample             load generated test cover and metadata
   noart              load a track with a fallback cover
   play / pause
+  status             show host playback state
   seek seconds
   idle               stop track and return to cats
   demo               restore original automatic demo
@@ -227,9 +249,16 @@ Use forward slashes in quoted Windows file paths. A load without a path uses gen
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--port",default="rfc2217://localhost:4000")
-    p.add_argument("--verbose",action="store_true")
+    p.add_argument("--verbose",action="store_true",help="write device diagnostics to log file")
+    p.add_argument("--log-file",type=Path,default=Path("meowpod-serial.log"))
     args=p.parse_args()
-    link=Link(args.port,args.verbose);session=Session(link)
+    log_file=args.log_file.open("a",encoding="utf-8") if args.verbose else None
+    if log_file:print(f"Device diagnostics: {args.log_file.resolve()}")
+    try:link=Link(args.port,args.verbose,log_file)
+    except Exception:
+        if log_file:log_file.close()
+        raise
+    session=Session(link)
     thread=None
     try:
         session.hello()
@@ -247,6 +276,10 @@ def main():
                 elif cmd=="noart":session.load("No artwork available","MeowPod",180000,3,no_art=True)
                 elif cmd=="load" and len(parts) in (5,6):
                     session.load(parts[1],parts[2],int(float(parts[3])*1000),SERVICES[parts[4].lower()],Path(parts[5]) if len(parts)==6 else None)
+                elif cmd=="status":
+                    with link.lock:
+                        pos=session.current()
+                        print(f"Host: {'playing' if session.playing else 'paused'} at {pos//60000}:{pos//1000%60:02d}; track={session.ident}; connected={session.claimed}")
                 elif cmd=="play":session.state(playing=True)
                 elif cmd=="pause":session.state(playing=False)
                 elif cmd=="seek" and len(parts)==2:session.state(position=int(float(parts[1])*1000))
@@ -259,4 +292,5 @@ def main():
         session.stop.set()
         if thread:thread.join(timeout=13)
         link.close()
+        if log_file:log_file.close()
 if __name__=="__main__":main()
