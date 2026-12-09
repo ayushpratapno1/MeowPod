@@ -1,7 +1,8 @@
 import struct
 import unittest
 import zlib
-from meowpod_serial import Cmd, frame, track_payload, prepare_art, text_bytes
+from unittest.mock import patch
+from meowpod_serial import Cmd, frame, track_payload, prepare_art, text_bytes, Link
 
 class ProtocolTests(unittest.TestCase):
     def test_frame(self):
@@ -19,4 +20,14 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(len(data),51200)
         self.assertEqual(ident,zlib.crc32(data))
         self.assertLessEqual(color,65535)
+    @patch("serial.serial_for_url")
+    def test_rfc2217_options(self, connect):
+        link=Link("rfc2217://localhost:4000")
+        connect.assert_called_once_with("rfc2217://localhost:4000",baudrate=115200,timeout=0.2)
+        link.close()
+    @patch("serial.serial_for_url")
+    def test_local_port_options(self, connect):
+        link=Link("COM3")
+        connect.assert_called_once_with("COM3",baudrate=115200,timeout=0.2,write_timeout=10)
+        link.close()
 if __name__=="__main__":unittest.main()

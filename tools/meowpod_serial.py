@@ -48,7 +48,9 @@ def prepare_art(path=None):
     tiny=image.resize((32,32),Image.Resampling.BOX)
     colors=tiny.quantize(colors=8).convert("RGB").getcolors(1024)
     _,rgb=max(colors,key=lambda x:x[0])
-    pixels=[rgb565(*p) for p in image.getdata()]
+    # Pillow >= 12.1 exposes get_flattened_data; retain older Pillow support.
+    data=image.get_flattened_data() if hasattr(image,"get_flattened_data") else image.getdata()
+    pixels=[rgb565(*p) for p in data]
     raw=struct.pack("<25600H",*pixels)
     ident=zlib.crc32(raw)
     if not ident:
@@ -67,7 +69,11 @@ class ProtocolError(RuntimeError): pass
 class Link:
     def __init__(self,port,verbose=False):
         import serial
-        self.port=serial.serial_for_url(port,baudrate=115200,timeout=0.2,write_timeout=10)
+        # PySerial RFC2217 does not implement write_timeout. Local COM ports do.
+        options=dict(baudrate=115200,timeout=0.2)
+        if "://" not in port:
+            options["write_timeout"]=10
+        self.port=serial.serial_for_url(port,**options)
         self.lock=threading.RLock();self.seq=0;self.verbose=verbose;self.partial=bytearray()
         self.events=[];self.closed=False
     def close(self):
