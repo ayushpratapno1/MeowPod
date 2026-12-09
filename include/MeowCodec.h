@@ -22,7 +22,9 @@ inline bool decode(const uint8_t* p,size_t size,uint8_t* out,size_t expected){
  while(p<end){
   uint8_t token=*p++;size_t n=token>>4;if(!length(p,end,n)||n>size_t(end-p)||n>size_t(limit-q))return false;
   memcpy(q,p,n);q+=n;p+=n;if(p==end)return q==limit;
-  if(end-p<2)return false;size_t distance=p[0]|(size_t(p[1])<<8);p+=2;
+  if(end-p<2){return false;}
+  const size_t distance=p[0]|(size_t(p[1])<<8);
+  p+=2;
   if(!distance||distance>size_t(q-out))return false;
   n=token&15;if(!length(p,end,n))return false;n+=4;if(n>size_t(limit-q))return false;
   if(distance==1){memset(q,q[-1],n);q+=n;}
