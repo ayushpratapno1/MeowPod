@@ -34,7 +34,7 @@ Mode mode=Boot;
 uint8_t cat=0,service=0,step=0;
 bool automatic=true;
 uint32_t entered=0,lastDraw=0,lastClock=0,pos=84000;
-bool dirty=true, iconDirty=false,progressDirty=false;
+bool dirty=true, iconDirty=false,progressDirty=false,coverDirty=false;
 int lastBar=-1;
 uint32_t lastSecond=UINT32_MAX;
 constexpr uint32_t DEMO_DURATION=200000,MAX_DURATION=24u*60*60*1000,HOST_TIMEOUT=15000;
@@ -184,6 +184,23 @@ void musicBackground(){
   tft.fillTriangle(112,84,148,75,148,83,MUTED);tft.fillTriangle(112,84,148,83,112,92,MUTED);
  }
 }
+// Cover completion changes only this region; keep marquee and progress state intact.
+void refreshLiveCover(){
+ if(!hostActive||!hasTrack||!wantedArt||cachedArt!=wantedArt||receivingArt)return;
+ tft.startWrite();tft.setAddrWindow(40,25,160,160);
+ for(int ay=0;ay<160;ay+=8){
+  for(int j=0;j<8;j++){
+   int yy=ay+j;uint16_t bg=musicBg(25+yy);
+   const uint8_t* src=hostArt+yy*320;
+   for(int x=0;x<160;x++){
+    int dx=x<10?9-x:x>=150?x-150:0,dy=yy<10?9-yy:yy>=150?yy-150:0;
+    stripe[j*160+x]=(dx&&dy&&dx*dx+dy*dy>=100)?bg:(uint16_t(src[2*x])|(uint16_t(src[2*x+1])<<8));
+   }
+  }
+  tft.writePixels(stripe,8*160,true,false);
+ }
+ tft.endWrite();
+}
 void serviceMark(){
  const Theme& t=activeTheme();
  const uint8_t svc=activeService();
@@ -321,7 +338,7 @@ void idle(){
 void render(){
  if(mode==Boot){background(rgb(22,21,35));center(108,"MeowPod",WHITE,4);center(160,"Tiny cat energy",MUTED,1);}
  else if(mode==Idle)idle();else music();
- dirty=false;iconDirty=false;
+ dirty=false;iconDirty=false;coverDirty=false;
 }
 void demo(uint32_t now){
  if(!automatic)return;
@@ -392,7 +409,7 @@ void packet(const MeowLink::Packet& p){
  case ArtEnd:{
   if(n!=4||!receivingArt||u32(d)!=receivingArt){err("ART_ID");return;}
   if(received!=ART_SIZE||(artCrc^0xffffffffu)!=receivingArt){cancelArt();if(isMusic(mode))dirty=true;err("ART_CRC_OR_SIZE");return;}
-  cachedArt=receivingArt;cancelArt();if(isMusic(mode))dirty=true;ok("ART_READY");return;
+  cachedArt=receivingArt;cancelArt();if(isMusic(mode))coverDirty=true;ok("ART_READY");return;
  }
  case ArtAbort:if(n){err("LENGTH");return;}cancelArt();if(isMusic(mode))dirty=true;ok();return;
  default:err("COMMAND");return;
@@ -446,6 +463,7 @@ void loop(){
  demo(now);
  if(dirty){render();lastDraw=now;}
  else if(isMusic(mode)){
+  if(coverDirty){refreshLiveCover();coverDirty=false;}
   if(iconDirty)playbackIcon();
   if(progressDirty||(mode==Playing&&now-lastDraw>=40)){progress();lastDraw=now;progressDirty=false;}
   if(titleWidth>216&&now-lastTitle>=45){titleFrame(now);lastTitle=now;}
