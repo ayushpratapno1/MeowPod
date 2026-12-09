@@ -362,7 +362,13 @@ void packet(const MeowLink::Packet& p){
  auto err=[&](const char* why){ack(p.seq,false,why);};
  if(p.type==Hello){
   if(n){err("LENGTH");return;}
-  automatic=false;hostActive=true;toIdle();ok("V1");return;
+  automatic=false;hostActive=true;toIdle();
+#if MEOW_COLOR_SIM
+  ok("V1_PACK_W4");
+#else
+  ok("V1_PACK_W1");
+#endif
+  return;
  }
  if(p.type==Demo){
   if(n){err("LENGTH");return;}
@@ -405,6 +411,15 @@ void packet(const MeowLink::Packet& p){
  case ArtChunk:{
   if(n<=8||!receivingArt||u32(d)!=receivingArt||u32(d+4)!=received||size_t(n-8)>ART_SIZE-received){err("ART_OFFSET");return;}
   memcpy(hostArt+received,d+8,n-8);artCrc=crcUpdate(artCrc,d+8,n-8);received+=n-8;ok();return;
+ }
+ case ArtPacked:{
+  // Decode one independent lossless block using existing shared scratch.
+  if(n<=10||!receivingArt||u32(d)!=receivingArt||u32(d+4)!=received){err("ART_OFFSET");return;}
+  uint16_t count=u16(d+8);
+  if(!count||count>sizeof(blockScratch)||size_t(count)>ART_SIZE-received){err("ART_SIZE");return;}
+  if(!MeowCodec::decode(d+10,n-10,blockScratch,count)){err("ART_CODEC");return;}
+  memcpy(hostArt+received,blockScratch,count);
+  artCrc=crcUpdate(artCrc,blockScratch,count);received+=count;ok();return;
  }
  case ArtEnd:{
   if(n!=4||!receivingArt||u32(d)!=receivingArt){err("ART_ID");return;}

@@ -9,6 +9,7 @@ import unicodedata
 import zlib
 from enum import IntEnum
 from pathlib import Path
+from asset_codec import pack, unpack
 
 MAX_DURATION = 86_400_000
 ART_SIZE = 51_200
@@ -16,7 +17,7 @@ SERVICES = {"spotify": 0, "youtube": 1, "apple": 2, "other": 3}
 
 class Cmd(IntEnum):
     HELLO=1; TRACK=2; STATE=3; ART_BEGIN=4; ART_CHUNK=5; ART_END=6
-    IDLE=7; DEMO=8; PING=9; ART_ABORT=10
+    IDLE=7; DEMO=8; PING=9; ART_ABORT=10; ART_PACKED=11
 
 def frame(cmd, seq, payload=b""):
     if len(payload)>520:
@@ -64,6 +65,29 @@ def track_payload(ident,art_id,duration,position,color,service,playing,title,art
         raise ValueError("invalid track fields")
     return struct.pack("<IIIIHBBBB",ident,art_id,duration,position,color,service,int(playing),len(title),len(artist))+title+artist
 
+def artwork_packets(art_id,raw,packed=True):
+    """Plan contiguous raw or independent lossless blocks, each <=520 payload bytes."""
+    offset=0
+    while offset<len(raw):
+        if packed:
+            for count in (2560,1280,640,512):
+                block=raw[offset:offset+count]
+                encoded=pack(block)
+                # Prefer packed only when smaller than equivalent raw transfer(s).
+                raw_wire=len(block)+20*((len(block)+511)//512)
+                if len(encoded)<=510 and len(encoded)+22<raw_wire:
+                    yield Cmd.ART_PACKED,struct.pack("<IIH",art_id,offset,len(block))+encoded
+                    offset+=len(block)
+                    break
+            else:
+                block=raw[offset:offset+512]
+                yield Cmd.ART_CHUNK,struct.pack("<II",art_id,offset)+block
+                offset+=len(block)
+        else:
+            block=raw[offset:offset+512]
+            yield Cmd.ART_CHUNK,struct.pack("<II",art_id,offset)+block
+            offset+=len(block)
+
 class ProtocolError(RuntimeError): pass
 
 class Link:
@@ -76,16 +100,24 @@ class Link:
         self.port=serial.serial_for_url(port,**options)
         self.lock=threading.RLock();self.seq=0;self.verbose=verbose;self.partial=bytearray()
         self.events=[];self.closed=False
+        self.packed=False;self.window=1
     def close(self):
         self.closed=True
         self.port.close()
-    def request(self,cmd,payload=b"",timeout=12):
+    def exchange(self,commands,timeout=12):
+        """At most four outstanding requests; consume every ACK even after an error."""
         with self.lock:
-            self.seq=(self.seq+1)&0xffff
-            seq=self.seq
-            self.port.write(frame(cmd,seq,payload))
+            if not 1<=len(commands)<=self.window:raise ValueError("invalid request window")
+            pending={};wire=bytearray();replies={}
+            for cmd,payload in commands:
+                self.seq=(self.seq+1)&0xffff
+                pending[self.seq]=cmd
+                wire.extend(frame(cmd,self.seq,payload))
+            order=list(pending)
+            self.port.write(wire)
             deadline=time.monotonic()+timeout
-            while time.monotonic()<deadline:
+            failures=[]
+            while pending and time.monotonic()<deadline:
                 part=self.port.read_until(b"\n")
                 if not part:continue
                 self.partial.extend(part)
@@ -96,19 +128,31 @@ class Link:
                     event=line[9:];self.events.append(event);print("\nDevice event:",event,flush=True)
                 elif line.startswith("MP ACK "):
                     fields=line.split(maxsplit=4)
-                    if len(fields)==5 and fields[2]==str(seq):
-                        if fields[3]!="OK":raise ProtocolError(fields[4])
-                        return fields[4]
+                    if len(fields)!=5:continue
+                    try:seq=int(fields[2])
+                    except ValueError:continue
+                    if seq not in pending:continue
+                    cmd=pending.pop(seq)
+                    if fields[3]!="OK":failures.append(f"{cmd.name}: {fields[4]}")
+                    replies[seq]=fields[4]
                 elif self.verbose:print(line,flush=True)
-            raise TimeoutError(f"No ACK for {cmd.name} sequence {seq}")
+            if pending:
+                raise TimeoutError("Missing ACK(s): "+", ".join(f"{cmd.name}/{seq}" for seq,cmd in pending.items()))
+            if failures:raise ProtocolError("; ".join(failures))
+            return [replies[seq] for seq in order]
+    def request(self,cmd,payload=b"",timeout=12):
+        return self.exchange([(cmd,payload)],timeout)[0]
     def upload(self,art_id,raw):
         if len(raw)!=ART_SIZE or zlib.crc32(raw)!=art_id:
             raise ValueError("art size/CRC mismatch")
         with self.lock:
             if self.request(Cmd.ART_BEGIN,struct.pack("<I",art_id))=="CACHED":return False
             try:
-                for offset in range(0,len(raw),512):
-                    self.request(Cmd.ART_CHUNK,struct.pack("<II",art_id,offset)+raw[offset:offset+512])
+                commands=list(artwork_packets(art_id,raw,self.packed))
+                wire_bytes=sum(len(payload)+12 for _,payload in commands)
+                print(f"Artwork transfer: {len(commands)} packets, {wire_bytes:,} framed bytes, window={self.window}.",flush=True)
+                for offset in range(0,len(commands),self.window):
+                    self.exchange(commands[offset:offset+self.window],timeout=20)
                 self.request(Cmd.ART_END,struct.pack("<I",art_id))
             except Exception:
                 try:self.request(Cmd.ART_ABORT,timeout=3)
@@ -122,7 +166,10 @@ class Session:
         self.anchor=time.monotonic();self.claimed=False;self.stop=threading.Event()
     def hello(self):
         with self.link.lock:
-            self.link.request(Cmd.HELLO)
+            reply=self.link.request(Cmd.HELLO)
+            self.link.packed=reply in ("V1_PACK_W4","V1_PACK_W1")
+            self.link.window=4 if reply=="V1_PACK_W4" else 1
+            print(f"MeowLink: {reply}; artwork window={self.link.window}.")
             self.claimed=True;self.ident=0;self.playing=False
     def current(self):
         p=self.position+(int((time.monotonic()-self.anchor)*1000) if self.playing else 0)

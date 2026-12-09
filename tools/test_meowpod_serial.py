@@ -2,7 +2,7 @@ import struct
 import unittest
 import zlib
 from unittest.mock import patch
-from meowpod_serial import Cmd, frame, track_payload, prepare_art, text_bytes, Link
+from meowpod_serial import Cmd, frame, track_payload, prepare_art, text_bytes, Link, artwork_packets, unpack
 
 class ProtocolTests(unittest.TestCase):
     def test_frame(self):
@@ -29,5 +29,36 @@ class ProtocolTests(unittest.TestCase):
     def test_local_port_options(self, connect):
         link=Link("COM3")
         connect.assert_called_once_with("COM3",baudrate=115200,timeout=0.2,write_timeout=10)
+        link.close()
+    def test_packed_artwork(self):
+        ident,_,data=prepare_art()
+        commands=list(artwork_packets(ident,data))
+        restored=bytearray()
+        for cmd,payload in commands:
+            self.assertLessEqual(len(payload),520)
+            aid,offset=struct.unpack("<II",payload[:8])
+            self.assertEqual((aid,offset),(ident,len(restored)))
+            if cmd==Cmd.ART_PACKED:
+                size=struct.unpack("<H",payload[8:10])[0]
+                raw=unpack(payload[10:])
+                self.assertEqual(size,len(raw))
+                self.assertLessEqual(size,2560)
+            else:raw=payload[8:]
+            restored.extend(raw)
+        self.assertEqual(restored,data)
+        self.assertLess(len(commands),100)
+    def test_raw_fallback(self):
+        data=bytes(range(256))*200
+        commands=list(artwork_packets(zlib.crc32(data),data,False))
+        self.assertEqual(len(commands),100)
+        self.assertTrue(all(cmd==Cmd.ART_CHUNK for cmd,_ in commands))
+        self.assertEqual(b"".join(p[8:] for _,p in commands),data)
+    @patch("serial.serial_for_url")
+    def test_ack_window(self, connect):
+        link=Link("rfc2217://localhost:4000")
+        link.window=4
+        connect.return_value.read_until.side_effect=[b"MP ACK 1 OK DONE\r\n",b"MP ACK 2 OK DONE\r\n"]
+        self.assertEqual(link.exchange([(Cmd.PING,b""),(Cmd.PING,b"")]),["DONE","DONE"])
+        connect.return_value.write.assert_called_once_with(frame(Cmd.PING,1)+frame(Cmd.PING,2))
         link.close()
 if __name__=="__main__":unittest.main()
