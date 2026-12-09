@@ -24,7 +24,7 @@ On Linux/WSL2 with g++:
 
 ```sh
 mkdir -p build/native
-for t in codec_test link_test protocol_fuzz_test; do
+for t in codec_test link_test protocol_fuzz_test state_test; do
   g++ -std=c++11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie -Iinclude tests/$t.cpp -o build/native/$t
   build/native/$t
 done
@@ -40,3 +40,6 @@ Build and start Wokwi. Check each cat for at least 15 seconds, original timing, 
 
 ## V0.6.2 acceptance
 [CI run #1](https://github.com/ayushpratapno1/MeowPod/actions/runs/48388175218) passed all six jobs: color_sim, color_hw, esp32c3, Python 3.12/3.14 and native sanitizer/cross-language tests. The native job verified 4000 valid frames, 2013 rejected frames, 2000 malformed codec inputs and 436 byte-exact records. CI RAM/flash: color_sim 75036/840729 B, color_hw 74988/717201 B, esp32c3 15476/327171 B. These establish build baselines, not physical display or BLE results. The additional explicit dependency pins are subject to the next CI run.
+
+## V0.6.3 regression
+Native state_test checks view transitions, dirty-region invalidation, host playback while viewing cats, duration clamping, pause and demo wrap. The same simulator regression gate applies; compare RAM/flash against the V0.6.2 CI numbers and ensure no new image-sized initialized data allocation. No physical behavior is inferred from CI.

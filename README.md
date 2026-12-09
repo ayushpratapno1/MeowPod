@@ -2,7 +2,7 @@
 
 A tiny cat-themed music companion keychain, built around an ESP32-C3 and a 1.69-inch 240 × 280 ST7789 color display. It mirrors the host's now-playing information and sends playback controls; it does not play audio itself.
 
-**Stable baseline:** V0.6.1, tested in Wokwi. V0.6.2 engineering foundation passed all six CI jobs; development continues on `beta`.
+**Stable baseline:** V0.6.1, tested in Wokwi. V0.6.2 engineering foundation passed all six CI jobs; V0.6.3 modular firmware is in validation on `beta`.
 
 [![MeowPod CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml/badge.svg?branch=beta)](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml)
 
@@ -71,4 +71,4 @@ Only after confirming the board, wiring, power and serial port, flash with `pio 
 
 Develop on `beta`; keep `main` stable. CI builds all targets and runs host/native regression tests. See [testing](docs/testing.md), [architecture](docs/architecture.md), [documentation index](docs/README.md) and [changelog](CHANGELOG.md).
 
-The current source is intentionally unchanged during the V0.6.2 tooling stage. A screenshot or GIF of the actual display can be added once captured from a verified simulation; no fabricated screenshot is included.
+V0.6.3 splits the color firmware into dedicated modules without deliberately changing runtime behavior. A screenshot or GIF of the actual display can be added once captured from a verified simulation; no fabricated screenshot is included.

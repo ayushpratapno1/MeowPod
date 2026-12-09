@@ -1,5 +1,11 @@
 # Changelog
 
+## V0.6.3 — Modular firmware (beta, validation pending)
+- Split color firmware into state, hardware, display, music/idle UI, protocol handler, serial transport and diagnostics modules.
+- Group application, host, artwork and UI flags into structs; retain single-loop buffer ownership and existing wire format.
+- Add native state/clock regression test; keep original legacy target and assets.
+- No intended rendering, timing, controls or protocol changes. CI and Wokwi regression required before release.
+
 ## V0.6.2 — Engineering foundation (CI validated)
 - CI matrix for all firmware targets and Python versions; sanitizer-enabled native tests.
 - Pin locally verified platform and GFX/ILI9341 dependencies, report resolved packages.

@@ -62,7 +62,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p build/native
-          for test in codec_test link_test protocol_fuzz_test; do
+          for test in codec_test link_test protocol_fuzz_test state_test; do
             g++ -std=c++11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie -Iinclude "tests/$test.cpp" -o "build/native/$test"
             "build/native/$test"
           done

@@ -1,0 +1,93 @@
+#include "protocol_handler.h"
+#include "serial_transport.h"
+#include "state.h"
+#include "hardware.h"
+#include "display.h"
+#include "MeowCodec.h"
+#include "MeowArtRice.h"
+
+namespace meow {
+bool printable(const uint8_t* p,size_t n){for(size_t i=0;i<n;i++)if(p[i]<32||p[i]>126)return false;return true;}
+void handlePacket(const MeowLink::Packet& p){
+ using namespace MeowLink;
+ const uint8_t* d=p.data;const uint16_t n=p.len;
+ auto ok=[&](const char* why="DONE"){host.lastSeen=millis();sendAck(p.seq,true,why);};
+ auto err=[&](const char* why){sendAck(p.seq,false,why);};
+ if(p.type==Hello){
+  if(n){err("LENGTH");return;}
+  app.automatic=false;host.active=true;toIdle();
+  ok(helloCapability());
+  return;
+ }
+ if(p.type==Demo){
+  if(n){err("LENGTH");return;}
+  host.active=false;host.hasTrack=false;host.playing=false;cancelArt();app.automatic=true;app.step=0;app.service=0;app.pos=84000;change(Boot);ok();return;
+ }
+ if(!host.active){err("HELLO_REQUIRED");return;}
+ switch(p.type){
+ case Ping:if(n){err("LENGTH");return;}ok();return;
+ case MeowLink::Idle:if(n){err("LENGTH");return;}toIdle();ok();return;
+ case Track:{
+  if(n<22){err("LENGTH");return;}
+  uint32_t id=u32(d),art=u32(d+4),dur=u32(d+8),position=u32(d+12);
+  uint16_t color=u16(d+16);uint8_t svc=d[18],playing=d[19],tl=d[20],al=d[21];
+  if(!id||dur>MAX_DURATION||position>MAX_DURATION||svc>3||playing>1||!tl||tl>120||al>80||n!=22+tl+al||!printable(d+22,tl+al)){err("TRACK_FIELDS");return;}
+  bool changed=!host.hasTrack||host.trackId!=id||host.wantedArt!=art||host.duration!=dur||host.service!=svc||liveTheme.art!=color||strlen(host.title)!=tl||memcmp(host.title,d+22,tl)||strlen(host.artist)!=al||memcmp(host.artist,d+22+tl,al);
+  bool newTrack=!host.hasTrack||host.trackId!=id;
+  if(artCache.receivingId&&artCache.receivingId!=art)cancelArt();
+  host.trackId=id;host.wantedArt=art;host.duration=dur;host.service=svc;host.playing=playing;host.hasTrack=true;
+  memcpy(host.title,d+22,tl);host.title[tl]=0;memcpy(host.artist,d+22+tl,al);host.artist[al]=0;
+  liveTheme.name=serviceNames[svc];liveTheme.accent=serviceColors[svc];liveTheme.art=color;
+  liveTheme.bg=mix565(rgb(16,19,28),color,1,5);
+  app.pos=dur?min(position,dur):position;ui.progress=true;
+  if(newTrack||isMusic(app.mode)){
+   Mode target=playing?Playing:Paused;if(app.mode!=target)change(target);
+   if(changed)ui.full=true;
+  }
+  ok(art&&artCache.cachedId==art&&!artCache.receivingId?"CACHED":"TRACK");return;
+ }
+ case State:{
+  if(n!=9||!host.hasTrack||u32(d)!=host.trackId||d[8]>1||u32(d+4)>MAX_DURATION){err("STATE_FIELDS");return;}
+  uint32_t position=u32(d+4);app.pos=host.duration?min(position,host.duration):position;host.playing=d[8];ui.progress=true;
+  if(isMusic(app.mode)&&app.mode!=(host.playing?Playing:Paused))change(host.playing?Playing:Paused);
+  ok();return;
+ }
+ case ArtBegin:{
+  if(n!=4||!host.hasTrack||!host.wantedArt||u32(d)!=host.wantedArt){err("ART_ID");return;}
+  if(artCache.cachedId==host.wantedArt&&!artCache.receivingId){ok("CACHED");return;}
+  artCache.cachedId=0;artCache.receivingId=host.wantedArt;artCache.received=0;artCache.crc=0xffffffffu;ok();return;
+ }
+ case ArtChunk:{
+  if(n<=8||!artCache.receivingId||u32(d)!=artCache.receivingId||u32(d+4)!=artCache.received||size_t(n-8)>ART_SIZE-artCache.received){err("ART_OFFSET");return;}
+  memcpy(artCache.bytes+artCache.received,d+8,n-8);artCache.crc=crcUpdate(artCache.crc,d+8,n-8);artCache.received+=n-8;ok();return;
+ }
+ case ArtPacked:{
+  // Decode one independent lossless block using existing shared scratch.
+  if(n<=10||!artCache.receivingId||u32(d)!=artCache.receivingId||u32(d+4)!=artCache.received){err("ART_OFFSET");return;}
+  uint16_t count=u16(d+8);
+  if(!count||count>sizeof(blockScratch)||size_t(count)>ART_SIZE-artCache.received){err("ART_SIZE");return;}
+  if(!MeowCodec::decode(d+10,n-10,blockScratch,count)){err("ART_CODEC");return;}
+  memcpy(artCache.bytes+artCache.received,blockScratch,count);
+  artCache.crc=crcUpdate(artCache.crc,blockScratch,count);artCache.received+=count;ok();return;
+ }
+ case ArtRice:{
+  if(n<=10||!artCache.receivingId||u32(d)!=artCache.receivingId||u32(d+4)!=artCache.received){err("ART_OFFSET");return;}
+  uint16_t count=u16(d+8);
+  if(!count||count>sizeof(blockScratch)||size_t(count)>ART_SIZE-artCache.received||(artCache.received&1)||(count&1)){err("ART_SIZE");return;}
+  if(!MeowArtRice::decode(d+10,n-10,artCache.bytes,ART_SIZE,artCache.received,count)){err("ART_CODEC");return;}
+  artCache.crc=crcUpdate(artCache.crc,artCache.bytes+artCache.received,count);artCache.received+=count;ok();return;
+ }
+ case ArtEnd:{
+  if(n!=4||!artCache.receivingId||u32(d)!=artCache.receivingId){err("ART_ID");return;}
+  if(artCache.received!=ART_SIZE||(artCache.crc^0xffffffffu)!=artCache.receivingId){cancelArt();if(isMusic(app.mode))ui.full=true;err("ART_CRC_OR_SIZE");return;}
+  artCache.cachedId=artCache.receivingId;cancelArt();if(isMusic(app.mode))ui.cover=true;ok("ART_READY");return;
+ }
+ case ArtAbort:if(n){err("LENGTH");return;}cancelArt();if(isMusic(app.mode))ui.full=true;ok();return;
+ default:err("COMMAND");return;
+ }
+}
+void checkHostTimeout(){
+ if(host.active&&millis()-host.lastSeen>HOST_TIMEOUT){host.active=false;app.automatic=false;toIdle();sendEvent("TIMEOUT");}
+}
+
+} // namespace meow

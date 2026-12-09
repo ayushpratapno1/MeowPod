@@ -1,0 +1,57 @@
+#pragma once
+#include <stdint.h>
+#include <stddef.h>
+
+namespace meow {
+constexpr int W=240,H=280;
+constexpr uint16_t rgb(uint8_t r,uint8_t g,uint8_t b){return ((r&248)<<8)|((g&252)<<3)|(b>>3);}
+constexpr uint16_t WHITE=0xffff,BLACK=0,MUTED=rgb(170,180,190);
+constexpr uint32_t DEMO_DURATION=200000,MAX_DURATION=24u*60*60*1000,HOST_TIMEOUT=15000;
+constexpr size_t ART_SIZE=160*160*2;
+enum Mode {Boot,Idle,Playing,Paused};
+struct AppState {
+ Mode mode=Boot;
+ uint8_t cat=0,service=0,step=0;
+ bool automatic=true;
+ uint32_t entered=0,lastDraw=0,lastClock=0,pos=84000;
+};
+struct HostState {
+ uint32_t trackId=0,wantedArt=0,duration=0,lastSeen=0;
+ bool active=false,hasTrack=false,playing=false;
+ uint8_t service=3;
+ char title[121]={},artist[81]={};
+};
+struct ArtCache {
+ alignas(4) uint8_t bytes[ART_SIZE];
+ uint32_t cachedId=0,receivingId=0,received=0,crc=0; // Keep the entire large cache zero-initialized in BSS.
+};
+struct UiFlags {bool full=true,icon=false,progress=false,cover=false;};
+struct Theme {const char* name;const char* title;const char* artist;uint16_t bg,accent,art;};
+extern AppState app;
+extern HostState host;
+extern ArtCache artCache;
+extern UiFlags ui;
+extern Theme liveTheme;
+extern const char* serviceNames[];
+extern const uint16_t serviceColors[4];
+inline bool isMusic(Mode m){return m==Playing||m==Paused;}
+inline void transition(AppState& a,UiFlags& flags,Mode m,uint32_t now){
+ const bool sameMusic=isMusic(a.mode)&&isMusic(m);
+ a.mode=m;a.entered=now;
+ if(sameMusic&&!flags.full)flags.icon=true;else flags.full=true;
+}
+inline void advancePlayback(AppState& a,const HostState& h,uint32_t elapsed){
+ if(h.active&&h.hasTrack&&h.playing){
+  uint64_t p=uint64_t(a.pos)+elapsed;
+  uint32_t limit=h.duration?h.duration:MAX_DURATION;
+  a.pos=p>limit?limit:uint32_t(p);
+ }else if(!h.active&&a.mode==Playing){a.pos=(a.pos+uint64_t(elapsed))%DEMO_DURATION;}
+}
+const Theme& activeTheme();
+uint8_t activeService();
+uint32_t activeDuration();
+uint16_t mix565(uint16_t a,uint16_t b,int n,int d);
+void change(Mode m);
+void cancelArt();
+void toIdle();
+}
