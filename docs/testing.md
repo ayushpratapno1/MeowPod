@@ -2,7 +2,7 @@
 
 ## Verified baseline and dependency policy
 
-The user's successful V0.6.1 Windows build reported Espressif32 9.0.0, Arduino 4.0.0 (framework package 4.40000.0), Adafruit GFX 2.0.0 and Adafruit ILI9341 1.7.1. The platform and the two display libraries are pinned in platformio.ini. The exact ST7789, SSD1306, transitive BusIO and PlatformIO Core versions remain to be captured from a successful clean build; do not guess versions or call this a complete lockfile. Python requirements remain compatible with the existing test companion.
+The user's successful V0.6.1 Windows build reported Espressif32 9.0.0, Arduino 4.0.0 (framework package 4.40000.0), Adafruit GFX 2.0.0 and Adafruit ILI9341 1.7.1. The platform and the two display libraries are pinned in platformio.ini. CI run #1 resolved ST7789 1.12.0, SSD1306 2.5.18, BusIO 1.17.4, seesaw 1.7.10, STMPE610 1.1.6, TouchScreen 1.1.6, TSC2007 1.1.2, SH110X 2.1.15 and PlatformIO Core 6.2.0. These versions are now pinned; platform-managed framework/toolchain packages and Python dependencies are not a complete lockfile. Python requirements remain compatible with the existing test companion.
 
 CI records resolved packages using `pio pkg list -e <environment>`. If clean installation fails, inspect the registry resolution and the local installed package list rather than silently upgrading or downgrading the stable baseline.
 
@@ -37,3 +37,6 @@ The cross-language checker compares decoded bytes against Python's exact RGB565 
 ## Simulator regression gate
 
 Build and start Wokwi. Check each cat for at least 15 seconds, original timing, zero reported skipped frames, stable heap, metadata, long titles, theme, pause/seek/play, cache hits, missing cover, idle/demo, timeout and verified recovery. Use the same image and transport window when comparing transfer times. Record any visual failures; CI alone cannot verify them. Prior baseline: 14 Python tests, no reported animation skips; intermittent serial packet loss is mitigated but root cause unresolved.
+
+## V0.6.2 acceptance
+[CI run #1](https://github.com/ayushpratapno1/MeowPod/actions/runs/48388175218) passed all six jobs: color_sim, color_hw, esp32c3, Python 3.12/3.14 and native sanitizer/cross-language tests. The native job verified 4000 valid frames, 2013 rejected frames, 2000 malformed codec inputs and 436 byte-exact records. CI RAM/flash: color_sim 75036/840729 B, color_hw 74988/717201 B, esp32c3 15476/327171 B. These establish build baselines, not physical display or BLE results. The additional explicit dependency pins are subject to the next CI run.

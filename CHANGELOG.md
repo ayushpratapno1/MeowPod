@@ -1,11 +1,13 @@
 # Changelog
 
-## V0.6.2 — Engineering foundation (beta, validation pending)
+## V0.6.2 — Engineering foundation (CI validated)
 - CI matrix for all firmware targets and Python versions; sanitizer-enabled native tests.
 - Pin locally verified platform and GFX/ILI9341 dependencies, report resolved packages.
 - Cross-language codec checks, deterministic parser fuzz regression and golden artwork conversion test.
 - Project introduction, architecture, hardware and testing documentation. Historical records retained.
 - No changes to runtime firmware, assets, wire protocol or hardware mapping.
+
+- CI run #1: all six jobs green; 436 byte-exact cross-language records. Follow-up pins the remaining resolved display libraries and PlatformIO Core.
 
 ## V0.6.1 — Stable simulation baseline
 - Predictive lossless Rice artwork compression; cache and bounded retry recovery.
