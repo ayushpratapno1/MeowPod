@@ -1,6 +1,6 @@
 # Architecture
 
-V0.6.3 modular color firmware (beta; validation pending). The app retains the cooperative Arduino loop, source-timed animations, dirty-region rendering, a single live cover and MeowLink V1.
+V0.6.3 modular color firmware (CI and Wokwi validated). The app retains the cooperative Arduino loop, source-timed animations, dirty-region rendering, a single live cover and MeowLink V1.
 
 | Module | Responsibility |
 | --- | --- |
@@ -21,8 +21,10 @@ Hardware selection remains compile-time; the HAL exposes the concrete Adafruit d
 
 The cooperative loop remains the sole owner of the 3840 B stripe, 2560 B scratch and 51200 B artwork bytes. The artwork object is zero-initialized to avoid embedding a large initialized buffer in flash; setup restores the original CRC seed. Music/idle state remains independent from host playback; dirty flags stay distinct. Native state tests verify transitions, pause, progress while in idle, duration clamping and demo wrapping.
 
-No gradient/corner changes, DMA, RTOS tasks, new cache slots, Unicode, BLE or OS media session bridge in this behavior-preserving refactor. Runtime behavior and timings need Wokwi revalidation before merging.
+No gradient/corner changes, DMA, RTOS tasks, new cache slots, Unicode, BLE or OS media session bridge in this behavior-preserving refactor. V0.6.3 user regression passed 15/15, with one reported Scuba skip during an interactive interval; steady-state animation timing and heap remained consistent.
 
 ## Development sequence
 
-V0.6.2 testing/tooling/docs (CI validated); V0.6.3 modular refactor (beta); V0.6.4 diagnostics and resumable transfers; V0.7 Windows media-session bridge via serial; V0.7.1 Unicode/UX; V0.8 BLE feasibility and integration; V0.8.1 Android; V0.9 physical USB prototype; V0.9.1 battery/enclosure; V1.0 portable device. BLE and physical timing claims require appropriate tests. Hardware purchase, power circuitry and control mapping remain separate decisions.
+V0.6.2 testing/tooling/docs (CI validated); V0.6.3 modular refactor (validated); V0.6.4 diagnostics and resumable transfers (beta, validation pending); V0.7 Windows media-session bridge via serial; V0.7.1 Unicode/UX; V0.8 BLE feasibility and integration; V0.8.1 Android; V0.9 physical USB prototype; V0.9.1 battery/enclosure; V1.0 portable device. BLE and physical timing claims require appropriate tests. Hardware purchase, power circuitry and control mapping remain separate decisions.
+
+V0.6.4 extends the protocol handler and serial adapter with optional capability/statistics/offset queries and a post-display-transfer event. See [protocol reliability](v0.6.4-reliability.md). Transport remains serial; no BLE yet.

@@ -5,6 +5,7 @@
 | Current architecture and planned modules | [architecture.md](architecture.md) |
 | Wiring and hardware status | [hardware.md](hardware.md) |
 | CI, dependency policy and tests | [testing.md](testing.md) |
+| V0.6.4 reliability extensions and fault injection | [v0.6.4-reliability.md](v0.6.4-reliability.md) |
 | Current serial protocol and media tests | [v0.6-dynamic-media.md](v0.6-dynamic-media.md) |
 | Release history | [CHANGELOG](../CHANGELOG.md) |
 

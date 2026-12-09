@@ -1,6 +1,12 @@
 # Changelog
 
-## V0.6.3 — Modular firmware (beta, validation pending)
+## V0.6.4 — Protocol reliability (beta, validation pending)
+- Optional structured V1 capabilities, cumulative parser/link counters and artwork displayed event.
+- Resume interrupted transfers from a verified decoded prefix and packet boundary; fall back to one complete retry if needed.
+- CLI window selection and explicit one-shot dropped-artwork-packet injection for repeatable experiments.
+- Eight additional host tests and parser counter assertions. No change to artwork resolution, codec or animation assets.
+
+## V0.6.3 — Modular firmware (CI and Wokwi validated)
 - Split color firmware into state, hardware, display, music/idle UI, protocol handler, serial transport and diagnostics modules.
 - Group application, host, artwork and UI flags into structs; retain single-loop buffer ownership and existing wire format.
 - Add native state/clock regression test; keep original legacy target and assets.

@@ -39,6 +39,7 @@ ButtonPresses pollButtons(uint32_t now){
  (void)now;return {false,false,false};
 #endif
 }
+uint8_t maxArtworkWindow(){return MEOW_COLOR_SIM?4:1;}
 const char* helloCapability(){
 #if MEOW_COLOR_SIM
  return "V1_RICE_W4";

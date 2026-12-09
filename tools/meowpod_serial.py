@@ -19,6 +19,7 @@ SERVICES = {"spotify": 0, "youtube": 1, "apple": 2, "other": 3}
 class Cmd(IntEnum):
     HELLO=1; TRACK=2; STATE=3; ART_BEGIN=4; ART_CHUNK=5; ART_END=6
     IDLE=7; DEMO=8; PING=9; ART_ABORT=10; ART_PACKED=11; ART_RICE=12
+    CAPABILITIES=13; ART_STATUS=14; LINK_STATS=15
 
 def frame(cmd, seq, payload=b""):
     if len(payload)>520:
@@ -103,6 +104,37 @@ def artwork_packets(art_id,raw,packed=True,rice=False):
 
 class ProtocolError(RuntimeError): pass
 
+FEATURE_PACKED=1
+FEATURE_RICE=2
+FEATURE_RESUME=4
+FEATURE_STATS=8
+FEATURE_DISPLAYED=16
+
+def parse_capabilities(reply):
+    fields=reply.split()
+    if len(fields)!=7 or fields[0]!="CAPS":
+        raise ProtocolError("Invalid capability response")
+    try:version,max_payload,window,features,width,height=map(int,fields[1:])
+    except ValueError as exc:raise ProtocolError("Invalid capability fields") from exc
+    if version!=1 or max_payload!=520 or not 1<=window<=4 or features<0 or (width,height)!=(160,160):
+        raise ProtocolError("Unsupported device capabilities")
+    return window,features
+
+def resume_index(reply,raw,commands):
+    """Only resume at a boundary in this exact plan with a matching prefix CRC."""
+    if reply=="CACHED":return len(commands)
+    fields=reply.split()
+    if len(fields)!=3 or fields[0]!="OFFSET":
+        raise ProtocolError("No resumable artwork transaction")
+    try:offset=int(fields[1]);prefix_crc=int(fields[2],16)
+    except ValueError as exc:raise ProtocolError("Invalid artwork status") from exc
+    if not 0<=offset<=len(raw) or not 0<=prefix_crc<=0xffffffff or zlib.crc32(raw[:offset])!=prefix_crc:
+        raise ProtocolError("Artwork prefix verification failed")
+    if offset==len(raw):return len(commands)
+    for i,(_,payload) in enumerate(commands):
+        if struct.unpack_from("<I",payload,4)[0]==offset:return i
+    raise ProtocolError("Artwork offset is not a packet boundary")
+
 class Link:
     def __init__(self,port,verbose=False,log_file=None):
         import serial
@@ -115,9 +147,27 @@ class Link:
         self.events=[];self.closed=False
         self.packed=False;self.rice=False;self.window=1
         self.log_file=log_file
+        self.features=0;self.window_limit=4
+        self.drop_art_packet=0;self.art_packet_number=0
     def diagnostic(self,line):
         if self.verbose and self.log_file is not None:
             print(line,file=self.log_file,flush=True)
+    def negotiate(self):
+        self.features=0
+        try:reply=self.request(Cmd.CAPABILITIES)
+        except ProtocolError as exc:
+            if str(exc)!="CAPABILITIES: COMMAND":raise
+            # Older V1 firmware continues to use the legacy HELLO string.
+            self.window=min(self.window,self.window_limit)
+            return
+        max_window,self.features=parse_capabilities(reply)
+        self.packed=bool(self.features&FEATURE_PACKED)
+        self.rice=bool(self.features&FEATURE_RICE)
+        self.window=min(max_window,self.window_limit)
+        self.diagnostic(reply)
+    def stats(self):
+        if not self.features&FEATURE_STATS:raise ProtocolError("Device does not support link stats")
+        return self.request(Cmd.LINK_STATS)
     def close(self):
         self.closed=True
         self.port.close()
@@ -129,9 +179,16 @@ class Link:
             for cmd,payload in commands:
                 self.seq=(self.seq+1)&0xffff
                 pending[self.seq]=cmd
+                if cmd in (Cmd.ART_CHUNK,Cmd.ART_PACKED,Cmd.ART_RICE):
+                    self.art_packet_number+=1
+                    if self.drop_art_packet==self.art_packet_number:
+                        self.drop_art_packet=0
+                        message=f"TEST: omitting artwork packet {self.art_packet_number}, seq={self.seq}"
+                        print(message,flush=True);self.diagnostic(message)
+                        continue
                 wire.extend(frame(cmd,self.seq,payload))
             order=list(pending)
-            self.port.write(wire)
+            if wire:self.port.write(wire)
             deadline=time.monotonic()+timeout
             failures=[]
             while pending and time.monotonic()<deadline:
@@ -166,7 +223,7 @@ class Link:
             return [replies[seq] for seq in order]
     def request(self,cmd,payload=b"",timeout=12):
         return self.exchange([(cmd,payload)],timeout)[0]
-    def upload(self,art_id,raw):
+    def upload(self,art_id,raw,allow_resume=True):
         if len(raw)!=ART_SIZE or zlib.crc32(raw)!=art_id:
             raise ValueError("art size/CRC mismatch")
         with self.lock:
@@ -177,9 +234,25 @@ class Link:
             try:
                 wire_bytes=sum(len(payload)+12 for _,payload in commands)
                 print(f"Artwork transfer: {len(commands)} packets, {wire_bytes:,} framed bytes, window={self.window}.",flush=True)
-                for offset in range(0,len(commands),self.window):
-                    self.exchange(commands[offset:offset+self.window],timeout=20)
-                self.request(Cmd.ART_END,struct.pack("<I",art_id))
+                def send_from(index):
+                    while index<len(commands):
+                        count=min(self.window,len(commands)-index)
+                        self.exchange(commands[index:index+count],timeout=20)
+                        index+=count
+                    self.request(Cmd.ART_END,struct.pack("<I",art_id))
+                try:send_from(0)
+                except (TimeoutError,ProtocolError) as exc:
+                    if not allow_resume or not self.features&FEATURE_RESUME:raise
+                    reply=self.request(Cmd.ART_STATUS,struct.pack("<I",art_id),timeout=5)
+                    index=resume_index(reply,raw,commands)
+                    if reply=="CACHED":
+                        print("Artwork already verified; final ACK recovered.",flush=True)
+                        return True
+                    accepted=struct.unpack_from("<I",commands[index][1],4)[0] if index<len(commands) else len(raw)
+                    self.window=1
+                    message=f"Artwork interrupted: {exc}. Resuming at {accepted:,}/{len(raw):,} decoded bytes (packet {index+1}/{len(commands)+1}, window=1)."
+                    print(message,flush=True);self.diagnostic(message)
+                    send_from(index)
             except Exception:
                 try:self.request(Cmd.ART_ABORT,timeout=3)
                 except Exception:pass
@@ -196,6 +269,7 @@ class Session:
             self.link.packed=reply in ("V1_PACK_W4","V1_PACK_W1","V1_RICE_W4","V1_RICE_W1")
             self.link.rice=reply in ("V1_RICE_W4","V1_RICE_W1")
             self.link.window=4 if reply in ("V1_PACK_W4","V1_RICE_W4") else 1
+            self.link.negotiate()
             print(f"MeowLink: {reply}; artwork window={self.link.window}.")
             self.claimed=True;self.ident=0;self.playing=False
     def current(self):
@@ -230,7 +304,7 @@ class Session:
                             self.hello()
                             self.link.window=1
                             reply=send_track(position)
-                            uploaded=False if reply=="CACHED" else self.link.upload(art,raw)
+                            uploaded=False if reply=="CACHED" else self.link.upload(art,raw,allow_resume=False)
                         except (TimeoutError,ProtocolError,OSError):
                             self.claimed=False;self.ident=0;self.playing=False
                             raise
@@ -271,6 +345,7 @@ HELP="""Commands:
   noart              load a track with a fallback cover
   play / pause
   status             show host playback state
+  stats              query device link counters
   seek seconds
   idle               stop track and return to cats
   demo               restore original automatic demo
@@ -283,13 +358,17 @@ def main():
     p.add_argument("--port",default="rfc2217://localhost:4000")
     p.add_argument("--verbose",action="store_true",help="write device diagnostics to log file")
     p.add_argument("--log-file",type=Path,default=Path("meowpod-serial.log"))
+    p.add_argument("--window",type=int,choices=(1,2,4),default=4,help="maximum artwork packets in flight")
+    p.add_argument("--drop-art-packet",type=int,default=0,help="TEST ONLY: omit the Nth outgoing artwork packet once")
     args=p.parse_args()
+    if args.drop_art_packet<0:p.error("--drop-art-packet must be nonnegative")
     log_file=args.log_file.open("a",encoding="utf-8") if args.verbose else None
     if log_file:print(f"Device diagnostics: {args.log_file.resolve()}")
     try:link=Link(args.port,args.verbose,log_file)
     except Exception:
         if log_file:log_file.close()
         raise
+    link.window_limit=args.window;link.drop_art_packet=args.drop_art_packet
     session=Session(link)
     thread=None
     try:
@@ -308,6 +387,7 @@ def main():
                 elif cmd=="noart":session.load("No artwork available","MeowPod",180000,3,no_art=True)
                 elif cmd=="load" and len(parts) in (5,6):
                     session.load(parts[1],parts[2],int(float(parts[3])*1000),SERVICES[parts[4].lower()],Path(parts[5]) if len(parts)==6 else None)
+                elif cmd=="stats":print(link.stats())
                 elif cmd=="status":
                     with link.lock:
                         pos=session.current()

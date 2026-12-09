@@ -7,12 +7,13 @@
 #include "MeowArtRice.h"
 
 namespace meow {
+namespace {uint32_t rejected=0,offsetErrors=0,hostTimeouts=0;}
 bool printable(const uint8_t* p,size_t n){for(size_t i=0;i<n;i++)if(p[i]<32||p[i]>126)return false;return true;}
 void handlePacket(const MeowLink::Packet& p){
  using namespace MeowLink;
  const uint8_t* d=p.data;const uint16_t n=p.len;
  auto ok=[&](const char* why="DONE"){host.lastSeen=millis();sendAck(p.seq,true,why);};
- auto err=[&](const char* why){sendAck(p.seq,false,why);};
+ auto err=[&](const char* why){rejected++;if(strcmp(why,"ART_OFFSET")==0)offsetErrors++;sendAck(p.seq,false,why);};
  if(p.type==Hello){
   if(n){err("LENGTH");return;}
   app.automatic=false;host.active=true;toIdle();
@@ -25,6 +26,25 @@ void handlePacket(const MeowLink::Packet& p){
  }
  if(!host.active){err("HELLO_REQUIRED");return;}
  switch(p.type){
+ case Capabilities:{
+  if(n){err("LENGTH");return;}
+  char caps[96];
+  snprintf(caps,sizeof(caps),"CAPS 1 %u %u %lu 160 160",unsigned(MAX_PAYLOAD),unsigned(maxArtworkWindow()),static_cast<unsigned long>(FeaturePacked|FeatureRice|FeatureResume|FeatureStats|FeatureDisplayed));
+  ok(caps);return;
+ }
+ case LinkStats:{
+  if(n){err("LENGTH");return;}
+  char report[240];formatLinkStats(report,sizeof(report),rejected,offsetErrors,hostTimeouts);
+  ok(report);return;
+ }
+ case ArtStatus:{
+  if(n!=4||!host.hasTrack||!host.wantedArt||u32(d)!=host.wantedArt){err("ART_ID");return;}
+  if(artCache.cachedId==host.wantedArt&&!artCache.receivingId){ok("CACHED");return;}
+  if(artCache.receivingId!=host.wantedArt){ok("NONE");return;}
+  char report[64];
+  snprintf(report,sizeof(report),"OFFSET %lu %08lx",static_cast<unsigned long>(artCache.received),static_cast<unsigned long>(artCache.crc^0xffffffffu));
+  ok(report);return;
+ }
  case Ping:if(n){err("LENGTH");return;}ok();return;
  case MeowLink::Idle:if(n){err("LENGTH");return;}toIdle();ok();return;
  case Track:{
@@ -87,7 +107,7 @@ void handlePacket(const MeowLink::Packet& p){
  }
 }
 void checkHostTimeout(){
- if(host.active&&millis()-host.lastSeen>HOST_TIMEOUT){host.active=false;app.automatic=false;toIdle();sendEvent("TIMEOUT");}
+ if(host.active&&millis()-host.lastSeen>HOST_TIMEOUT){hostTimeouts++;host.active=false;app.automatic=false;toIdle();sendEvent("TIMEOUT");}
 }
 
 } // namespace meow

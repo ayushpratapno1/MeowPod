@@ -1,6 +1,7 @@
 #include "ui_music.h"
 #include "display.h"
 #include "hardware.h"
+#include "serial_transport.h"
 #include "MeowCodec.h"
 #include <Fonts/FreeSansBold12pt7b.h>
 
@@ -64,6 +65,7 @@ void musicBackground(){
   tft.writePixels(stripe,rows*W,true,false);
  }
  tft.endWrite();
+ if(haveCover)sendArtDisplayed(artCache.cachedId,host.trackId);
  bool missing=live?!haveCover:!MEOW_DEMO_ART;
  if(missing){
   tft.fillCircle(104,126,10,MUTED);tft.fillCircle(137,118,10,MUTED);
@@ -87,6 +89,7 @@ void refreshLiveCover(){
   tft.writePixels(stripe,8*160,true,false);
  }
  tft.endWrite();
+ sendArtDisplayed(artCache.cachedId,host.trackId);
 }
 void serviceMark(){
  const Theme& t=activeTheme();

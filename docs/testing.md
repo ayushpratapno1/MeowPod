@@ -43,3 +43,6 @@ Build and start Wokwi. Check each cat for at least 15 seconds, original timing, 
 
 ## V0.6.3 regression
 Native state_test checks view transitions, dirty-region invalidation, host playback while viewing cats, duration clamping, pause and demo wrap. The same simulator regression gate applies; compare RAM/flash against the V0.6.2 CI numbers and ensure no new image-sized initialized data allocation. No physical behavior is inferred from CI.
+
+## V0.6.3 acceptance
+All six [CI jobs](https://github.com/ayushpratapno1/MeowPod/actions/runs/48392787380) passed. User reported 15/15 visual/functional regression checks and 15 Python tests. Local color_sim static RAM 75020 B, flash 840717 B, free heap 233428 B, min 226872 B, largest block 114676 B; real cover 25.7 s, verified cache hit. One Scuba skip was reported during an interactive interval, not a sustained steady-state regression. V0.6.4 requires revalidation of these properties and controlled recovery tests described in [protocol reliability](v0.6.4-reliability.md).

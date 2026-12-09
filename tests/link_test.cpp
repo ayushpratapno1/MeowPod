@@ -19,5 +19,7 @@ int main(){
  auto corrupt=b;corrupt.back()^=1;send(corrupt);assert(good==1&&bad==1);send(b);assert(good==2);
  send({77,80,1,2,42,0,255,255});assert(bad==2);send(b);assert(good==3);
  send({77,80,1,2,42});now+=1600;send(b);assert(good==4);
+ assert(parser.stats.valid==4&&parser.stats.crcErrors==1&&parser.stats.headerErrors==1&&parser.stats.timeouts==1);
+ send({0,1,77,77,0});assert(parser.stats.noise>=5);
  puts("MeowLink parser tests passed");
 }

@@ -27,4 +27,5 @@ void beginDisplay();
 void beginSerial();
 ButtonPresses pollButtons(uint32_t now);
 const char* helloCapability();
+uint8_t maxArtworkWindow();
 }
