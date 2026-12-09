@@ -4,8 +4,9 @@ import zlib
 import io
 import random
 from art_rice import RiceImage, decode_rice
-from unittest.mock import patch
-from meowpod_serial import Cmd, frame, track_payload, prepare_art, text_bytes, Link, artwork_packets, unpack
+from unittest.mock import patch, Mock
+import threading
+from meowpod_serial import Cmd, frame, track_payload, prepare_art, text_bytes, Link, Session, ProtocolError, artwork_packets, unpack
 
 class ProtocolTests(unittest.TestCase):
     def test_frame(self):
@@ -100,4 +101,39 @@ class ProtocolTests(unittest.TestCase):
         self.assertIn("MP EVENT NEXT",stream.getvalue())
         self.assertEqual(link.events,["NEXT"])
         link.close()
+    def test_upload_recovery(self):
+        link=Mock();link.lock=threading.RLock();link.window=4
+        link.request.side_effect=["TRACK","V1_RICE_W4","TRACK"]
+        link.upload.side_effect=[TimeoutError("Missing ACK(s): ART_RICE/19"),True]
+        session=Session(link);session.claimed=True
+        raw=bytes(51200)
+        with patch("meowpod_serial.prepare_art",return_value=(zlib.crc32(raw),0,raw)):
+            session.load("Song","Artist",200000,0)
+        self.assertEqual([c.args[0] for c in link.request.call_args_list],[Cmd.TRACK,Cmd.HELLO,Cmd.TRACK])
+        self.assertEqual(link.upload.call_count,2)
+        self.assertEqual(link.window,1)
+        self.assertTrue(session.claimed)
+        self.assertTrue(session.playing)
+    def test_upload_recovery_is_bounded(self):
+        link=Mock();link.lock=threading.RLock();link.window=4
+        link.request.side_effect=["TRACK","V1_RICE_W4","TRACK"]
+        link.upload.side_effect=[TimeoutError("lost"),ProtocolError("ART_OFFSET")]
+        session=Session(link);session.claimed=True
+        raw=bytes(51200)
+        with patch("meowpod_serial.prepare_art",return_value=(zlib.crc32(raw),0,raw)):
+            with self.assertRaises(ProtocolError):session.load("Song","Artist",200000,0)
+        self.assertEqual(link.upload.call_count,2)
+        self.assertFalse(session.claimed)
+        self.assertEqual(session.ident,0)
+        self.assertFalse(session.playing)
+    def test_upload_recovery_cache_hit(self):
+        link=Mock();link.lock=threading.RLock();link.window=4
+        link.request.side_effect=["TRACK","V1_RICE_W4","CACHED"]
+        link.upload.side_effect=TimeoutError("ART_END ACK lost")
+        session=Session(link);session.claimed=True
+        raw=bytes(51200)
+        with patch("meowpod_serial.prepare_art",return_value=(zlib.crc32(raw),0,raw)):
+            session.load("Song","Artist",200000,0)
+        self.assertEqual(link.upload.call_count,1)
+        self.assertTrue(session.claimed)
 if __name__=="__main__":unittest.main()

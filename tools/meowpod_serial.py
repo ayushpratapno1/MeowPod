@@ -144,17 +144,24 @@ class Link:
                 if line.startswith("MP EVENT "):
                     event=line[9:];self.events.append(event);self.diagnostic(line)
                 elif line.startswith("MP ACK "):
+                    self.diagnostic(line)
                     fields=line.split(maxsplit=4)
                     if len(fields)!=5:continue
                     try:seq=int(fields[2])
                     except ValueError:continue
                     if seq not in pending:continue
                     cmd=pending.pop(seq)
-                    if fields[3]!="OK":failures.append(f"{cmd.name}: {fields[4]}")
+                    if fields[3]!="OK":
+                        failures.append(f"{cmd.name}: {fields[4]}")
+                        # A rejected batch cannot complete normally. Drain late ACKs,
+                        # but do not wait the entire original deadline for a lost packet.
+                        deadline=min(deadline,time.monotonic()+3)
                     replies[seq]=fields[4]
                 else:self.diagnostic(line)
             if pending:
-                raise TimeoutError("Missing ACK(s): "+", ".join(f"{cmd.name}/{seq}" for seq,cmd in pending.items()))
+                detail="Missing ACK(s): "+", ".join(f"{cmd.name}/{seq}" for seq,cmd in pending.items())
+                if failures:detail+="; "+"; ".join(failures)
+                raise TimeoutError(detail)
             if failures:raise ProtocolError("; ".join(failures))
             return [replies[seq] for seq in order]
     def request(self,cmd,payload=b"",timeout=12):
@@ -163,9 +170,11 @@ class Link:
         if len(raw)!=ART_SIZE or zlib.crc32(raw)!=art_id:
             raise ValueError("art size/CRC mismatch")
         with self.lock:
+            # Plan before ART_BEGIN so CPU-side encoding does not consume
+            # the active artwork transfer's inactivity allowance.
+            commands=list(artwork_packets(art_id,raw,self.packed,self.rice))
             if self.request(Cmd.ART_BEGIN,struct.pack("<I",art_id))=="CACHED":return False
             try:
-                commands=list(artwork_packets(art_id,raw,self.packed,self.rice))
                 wire_bytes=sum(len(payload)+12 for _,payload in commands)
                 print(f"Artwork transfer: {len(commands)} packets, {wire_bytes:,} framed bytes, window={self.window}.",flush=True)
                 for offset in range(0,len(commands),self.window):
@@ -197,13 +206,36 @@ class Session:
         art,color,raw=(0,rgb565(65,70,90),b"") if no_art else prepare_art(path)
         key=zlib.crc32(f"{service}|{title}|{artist}|{duration}".encode()) or 1
         with self.link.lock:
-            reply=self.link.request(Cmd.TRACK,track_payload(key,art,duration,0,color,service,playing,title,artist))
-            self.ident=key;self.duration=duration;self.position=0;self.playing=playing;self.anchor=time.monotonic()
+            if not self.claimed:self.hello()
+            def send_track(position):
+                reply=self.link.request(Cmd.TRACK,track_payload(key,art,duration,position,color,service,playing,title,artist))
+                self.ident=key;self.duration=duration;self.position=position;self.playing=playing;self.anchor=time.monotonic()
+                return reply
+            reply=send_track(0)
             if art:
                 if reply=="CACHED":print("Artwork cache hit.")
                 else:
-                    t=time.monotonic();self.link.upload(art,raw)
-                    print(f"Verified 160x160 artwork uploaded in {time.monotonic()-t:.1f}s.")
+                    t=time.monotonic()
+                    try:
+                        uploaded=self.link.upload(art,raw)
+                    except (TimeoutError,ProtocolError) as exc:
+                        # Never replay individual predictive chunks blindly: the
+                        # device may already have advanced its accepted offset.
+                        # Reclaim the session and restart the complete transaction.
+                        position=self.current()
+                        print(f"Artwork interrupted: {exc}. Recovering once in single-packet mode.",flush=True)
+                        self.link.diagnostic(f"Artwork recovery: {exc}")
+                        self.claimed=False
+                        try:
+                            self.hello()
+                            self.link.window=1
+                            reply=send_track(position)
+                            uploaded=False if reply=="CACHED" else self.link.upload(art,raw)
+                        except (TimeoutError,ProtocolError,OSError):
+                            self.claimed=False;self.ident=0;self.playing=False
+                            raise
+                    if uploaded:print(f"Verified 160x160 artwork uploaded in {time.monotonic()-t:.1f}s (including any recovery).")
+                    else:print("Artwork cache hit.")
             print("Track accepted:",title)
     def state(self,playing=None,position=None,announce=True):
         with self.link.lock:
