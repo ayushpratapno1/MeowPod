@@ -1,0 +1,209 @@
+"""MeowPod V0.6 serial test client. No streaming-service credentials required."""
+import argparse
+import io
+import shlex
+import struct
+import threading
+import time
+import unicodedata
+import zlib
+from enum import IntEnum
+from pathlib import Path
+
+MAX_DURATION = 86_400_000
+ART_SIZE = 51_200
+SERVICES = {"spotify": 0, "youtube": 1, "apple": 2, "other": 3}
+
+class Cmd(IntEnum):
+    HELLO=1; TRACK=2; STATE=3; ART_BEGIN=4; ART_CHUNK=5; ART_END=6
+    IDLE=7; DEMO=8; PING=9; ART_ABORT=10
+
+def frame(cmd, seq, payload=b""):
+    if len(payload)>520:
+        raise ValueError("payload exceeds 520 bytes")
+    header=struct.pack("<BBHH",1,cmd,seq,len(payload))
+    body=header+payload
+    return b"MP"+body+struct.pack("<I",zlib.crc32(body))
+
+def text_bytes(text, limit):
+    text=unicodedata.normalize("NFKD",text).encode("ascii","ignore").decode()
+    return "".join(c if 32<=ord(c)<=126 else " " for c in text).strip().encode()[:limit]
+
+def rgb565(r,g,b):
+    return ((r&248)<<8)|((g&252)<<3)|(b>>3)
+
+def prepare_art(path=None):
+    from PIL import Image, ImageOps, ImageDraw
+    if path:
+        with Image.open(path) as source:
+            image=ImageOps.fit(ImageOps.exif_transpose(source).convert("RGB"),(160,160),Image.Resampling.LANCZOS)
+    else:
+        # Original synthetic test artwork, not official cover art.
+        image=Image.new("RGB",(160,160))
+        draw=ImageDraw.Draw(image)
+        for y in range(160):
+            draw.line((0,y,159,y),fill=(35+y,35+y//3,115-y//2))
+        draw.ellipse((40,35,120,115),fill=(245,175,90))
+        draw.ellipse((70,65,90,85),fill=(45,30,60))
+    tiny=image.resize((32,32),Image.Resampling.BOX)
+    colors=tiny.quantize(colors=8).convert("RGB").getcolors(1024)
+    _,rgb=max(colors,key=lambda x:x[0])
+    pixels=[rgb565(*p) for p in image.getdata()]
+    raw=struct.pack("<25600H",*pixels)
+    ident=zlib.crc32(raw)
+    if not ident:
+        raise ValueError("Artwork CRC 0 is reserved for no cover")
+    return ident,rgb565(*rgb),raw
+
+def track_payload(ident,art_id,duration,position,color,service,playing,title,artist):
+    title=text_bytes(title,120) or b"Unknown track"
+    artist=text_bytes(artist,80)
+    if not 1<=ident<=0xffffffff or not 0<=duration<=MAX_DURATION or not 0<=position<=MAX_DURATION or service not in range(4):
+        raise ValueError("invalid track fields")
+    return struct.pack("<IIIIHBBBB",ident,art_id,duration,position,color,service,int(playing),len(title),len(artist))+title+artist
+
+class ProtocolError(RuntimeError): pass
+
+class Link:
+    def __init__(self,port,verbose=False):
+        import serial
+        self.port=serial.serial_for_url(port,baudrate=115200,timeout=0.2,write_timeout=10)
+        self.lock=threading.RLock();self.seq=0;self.verbose=verbose;self.partial=bytearray()
+        self.events=[];self.closed=False
+    def close(self):
+        self.closed=True
+        self.port.close()
+    def request(self,cmd,payload=b"",timeout=12):
+        with self.lock:
+            self.seq=(self.seq+1)&0xffff
+            seq=self.seq
+            self.port.write(frame(cmd,seq,payload))
+            deadline=time.monotonic()+timeout
+            while time.monotonic()<deadline:
+                part=self.port.read_until(b"\n")
+                if not part:continue
+                self.partial.extend(part)
+                if len(self.partial)>8192:self.partial.clear();continue
+                if not self.partial.endswith(b"\n"):continue
+                line=self.partial.decode("utf-8","replace").strip();self.partial.clear()
+                if line.startswith("MP EVENT "):
+                    event=line[9:];self.events.append(event);print("\nDevice event:",event,flush=True)
+                elif line.startswith("MP ACK "):
+                    fields=line.split(maxsplit=4)
+                    if len(fields)==5 and fields[2]==str(seq):
+                        if fields[3]!="OK":raise ProtocolError(fields[4])
+                        return fields[4]
+                elif self.verbose:print(line,flush=True)
+            raise TimeoutError(f"No ACK for {cmd.name} sequence {seq}")
+    def upload(self,art_id,raw):
+        if len(raw)!=ART_SIZE or zlib.crc32(raw)!=art_id:
+            raise ValueError("art size/CRC mismatch")
+        with self.lock:
+            if self.request(Cmd.ART_BEGIN,struct.pack("<I",art_id))=="CACHED":return False
+            try:
+                for offset in range(0,len(raw),512):
+                    self.request(Cmd.ART_CHUNK,struct.pack("<II",art_id,offset)+raw[offset:offset+512])
+                self.request(Cmd.ART_END,struct.pack("<I",art_id))
+            except Exception:
+                try:self.request(Cmd.ART_ABORT,timeout=3)
+                except Exception:pass
+                raise
+            return True
+
+class Session:
+    def __init__(self,link):
+        self.link=link;self.ident=0;self.duration=0;self.position=0;self.playing=False
+        self.anchor=time.monotonic();self.claimed=False;self.stop=threading.Event()
+    def hello(self):
+        with self.link.lock:
+            self.link.request(Cmd.HELLO)
+            self.claimed=True;self.ident=0;self.playing=False
+    def current(self):
+        p=self.position+(int((time.monotonic()-self.anchor)*1000) if self.playing else 0)
+        return min(p,self.duration or MAX_DURATION)
+    def load(self,title,artist,duration,service,path=None,playing=True,no_art=False):
+        if not 0<=duration<=MAX_DURATION:raise ValueError("duration must be 0–86400 seconds")
+        art,color,raw=(0,rgb565(65,70,90),b"") if no_art else prepare_art(path)
+        key=zlib.crc32(f"{service}|{title}|{artist}|{duration}".encode()) or 1
+        with self.link.lock:
+            reply=self.link.request(Cmd.TRACK,track_payload(key,art,duration,0,color,service,playing,title,artist))
+            self.ident=key;self.duration=duration;self.position=0;self.playing=playing;self.anchor=time.monotonic()
+            if art:
+                if reply=="CACHED":print("Artwork cache hit.")
+                else:
+                    t=time.monotonic();self.link.upload(art,raw)
+                    print(f"Verified 160x160 artwork uploaded in {time.monotonic()-t:.1f}s.")
+            print("Track accepted:",title)
+    def state(self,playing=None,position=None):
+        with self.link.lock:
+            if not self.ident:raise ValueError("Load a track first")
+            p=self.current() if position is None else max(0,min(position,self.duration or MAX_DURATION))
+            play=self.playing if playing is None else playing
+            self.link.request(Cmd.STATE,struct.pack("<IIB",self.ident,p,int(play)))
+            self.position=p;self.playing=play;self.anchor=time.monotonic()
+    def idle(self,demo=False):
+        with self.link.lock:
+            self.link.request(Cmd.DEMO if demo else Cmd.IDLE)
+            self.ident=0;self.playing=False;self.claimed=not demo
+    def heartbeat(self):
+        while not self.stop.wait(2):
+            try:
+                with self.link.lock:
+                    if not self.claimed:continue
+                    self.link.request(Cmd.PING)
+                    events,self.link.events=self.link.events,[]
+                    for event in events:
+                        if event=="TOGGLE" and self.ident:self.state(playing=not self.playing)
+                        elif event=="NEXT":print("NEXT received; use load to simulate the next track.",flush=True)
+            except Exception as exc:
+                print("\nLink heartbeat failed:",exc,flush=True)
+                self.claimed=False;self.ident=0
+
+HELP="""Commands:
+  load "Song title" "Artist name" duration_seconds spotify|youtube|apple|other ["C:/path/cover.jpg"]
+  sample             load generated test cover and metadata
+  noart              load a track with a fallback cover
+  play / pause
+  seek seconds
+  idle               stop track and return to cats
+  demo               restore original automatic demo
+  hello              claim serial control again
+  quit               disconnect; device returns to idle after timeout
+Use forward slashes in quoted Windows file paths. A load without a path uses generated artwork."""
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--port",default="rfc2217://localhost:4000")
+    p.add_argument("--verbose",action="store_true")
+    args=p.parse_args()
+    link=Link(args.port,args.verbose);session=Session(link)
+    thread=None
+    try:
+        session.hello()
+        thread=threading.Thread(target=session.heartbeat,daemon=True);thread.start()
+        print(HELP)
+        while True:
+            try:
+                parts=shlex.split(input("meowpod> "))
+                if not parts:continue
+                cmd=parts[0].lower()
+                if cmd in ("q","quit","exit"):break
+                if cmd=="help":print(HELP)
+                elif cmd=="hello":session.hello()
+                elif cmd=="sample":session.load("Midnight City - dynamic title scrolling test","MeowPod Demo Artist",243000,0)
+                elif cmd=="noart":session.load("No artwork available","MeowPod",180000,3,no_art=True)
+                elif cmd=="load" and len(parts) in (5,6):
+                    session.load(parts[1],parts[2],int(float(parts[3])*1000),SERVICES[parts[4].lower()],Path(parts[5]) if len(parts)==6 else None)
+                elif cmd=="play":session.state(playing=True)
+                elif cmd=="pause":session.state(playing=False)
+                elif cmd=="seek" and len(parts)==2:session.state(position=int(float(parts[1])*1000))
+                elif cmd=="idle":session.idle()
+                elif cmd=="demo":session.idle(demo=True)
+                else:print(HELP)
+            except (ValueError,KeyError,OSError,ProtocolError,TimeoutError) as exc:print("Error:",exc)
+    except (KeyboardInterrupt,EOFError):pass
+    finally:
+        session.stop.set()
+        if thread:thread.join(timeout=13)
+        link.close()
+if __name__=="__main__":main()

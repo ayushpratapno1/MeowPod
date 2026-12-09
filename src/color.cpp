@@ -354,7 +354,7 @@ void packet(const MeowLink::Packet& p){
  if(!hostActive){err("HELLO_REQUIRED");return;}
  switch(p.type){
  case Ping:if(n){err("LENGTH");return;}ok();return;
- case Idle:if(n){err("LENGTH");return;}toIdle();ok();return;
+ case MeowLink::Idle:if(n){err("LENGTH");return;}toIdle();ok();return;
  case Track:{
   if(n<22){err("LENGTH");return;}
   uint32_t id=u32(d),art=u32(d+4),dur=u32(d+8),position=u32(d+12);
