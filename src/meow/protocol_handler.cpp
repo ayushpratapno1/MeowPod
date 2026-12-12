@@ -16,7 +16,7 @@ void handlePacket(const MeowLink::Packet& p){
  auto err=[&](const char* why){rejected++;if(strcmp(why,"ART_OFFSET")==0)offsetErrors++;sendAck(p.seq,false,why);};
  if(p.type==Hello){
   if(n){err("LENGTH");return;}
-  app.automatic=false;app.demoMode=false;app.demoPlaying=false;host.active=true;clearTrack();if(app.mode==Boot)change(Idle);
+  app.automatic=false;app.demoMode=false;app.demoPlaying=false;host.active=true;beginSerialViewSession(host);clearTrack();if(app.mode==Boot)change(Idle);
   ok(helloCapability());
   return;
  }
@@ -59,12 +59,12 @@ void handlePacket(const MeowLink::Packet& p){
   memcpy(host.title,d+22,tl);host.title[tl]=0;memcpy(host.artist,d+22+tl,al);host.artist[al]=0;
   liveTheme.name=serviceNames[svc];liveTheme.accent=serviceColors[svc];liveTheme.art=color;
   liveTheme.bg=mix565(rgb(16,19,28),color,1,5);
-  app.pos=dur?min(position,dur):position;mediaChanged(app,ui,changed);
+  app.pos=dur?min(position,dur):position;firstPlaybackView(app,host,ui,millis());mediaChanged(app,ui,changed);
   ok(art&&artCache.cachedId==art&&!artCache.receivingId?"CACHED":"TRACK");return;
  }
  case State:{
   if(n!=9||!host.hasTrack||u32(d)!=host.trackId||d[8]>1||u32(d+4)>MAX_DURATION){err("STATE_FIELDS");return;}
-  uint32_t position=u32(d+4);app.pos=host.duration?min(position,host.duration):position;host.playing=d[8];ui.progress=true;
+  uint32_t position=u32(d+4);app.pos=host.duration?min(position,host.duration):position;host.playing=d[8];firstPlaybackView(app,host,ui,millis());ui.progress=true;
 
   ok();return;
  }

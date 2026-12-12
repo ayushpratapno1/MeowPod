@@ -144,13 +144,8 @@ void initTitle(){
  titleWidth=w;titleBearing=x;titleFrame(titleEpoch);
 }
 bool musicAvailable(){return host.active?host.hasTrack:app.demoMode;}
-// Fractional coverage makes the slow-moving wave smooth without a float
-// sine per pixel or an additional canvas.
-static uint16_t blendStroke(uint16_t bg,uint16_t fg,int alpha){
- if(alpha<=0)return bg;
- if(alpha>=256)return fg;
- return mix565(bg,fg,alpha,256);
-}
+// Subpixel coverage plus rounded RGB565 blending gives the played wave
+// a clearer continuous stroke without allocating another canvas.
 void progress(uint32_t now,bool force=false){
  const Theme& t=activeTheme();
  const uint32_t duration=activeDuration();
@@ -167,10 +162,13 @@ void progress(uint32_t now,bool force=false){
    // Generate one column at a time so wave math is evaluated once per x.
    for(int x=span.x0;x<span.x1;x++){
     const bool rail=x>=ProgressBar::Left&&x<=ProgressBar::Right;
-    const int cy=ProgressBar::waveCenter(x,marker,waveClock.phaseQ8(),running);
+    const bool wavy=running&&x>ProgressBar::Left&&x<marker;
+    ProgressBar::WaveColumn column{};
+    if(wavy)column=ProgressBar::sampleWave(x,marker,waveClock.phaseQ8());
     const uint16_t fg=marker>=0&&x<=marker?t.accent:MUTED;
     for(int y=0;y<BAR_H;y++){
-     uint16_t pixel=rail?blendStroke(t.bg,fg,ProgressBar::coverage(y,cy)):t.bg;
+     const int alpha=wavy?ProgressBar::waveCoverage(y,column):ProgressBar::coverage(y,ProgressBar::CenterQ8);
+     uint16_t pixel=rail?ProgressBar::blend565Rounded(t.bg,fg,alpha):t.bg;
      if(ProgressBar::markerPixel(x,y,marker))pixel=WHITE;
      stripe[y*width+x-span.x0]=pixel;
     }

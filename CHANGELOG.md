@@ -8,6 +8,7 @@
 - Simplified GIF replacement command and tests for slot sizing, source delay retention, and independent playback/view state.
 - Fix low-color GIF palette length by padding unused entries and retaining atlas indices; add two decoded-pixel regression tests.
 - Refine progress animation: played-only gentle wave, elapsed-time marker, fixed elapsed-time phase, 25 FPS target, fractional stroke coverage and smaller partial redraws.
+- Improve played-wave edge coverage and contrast without changing animation timing; one-time automatic Music view on first playback after pairing (first HELLO after boot in serial simulation), manual mode thereafter.
 - Phone image upload remains planned; phone GIF upload removed from scope.
 
 ## V0.6.4 — Protocol reliability (validated simulation baseline)

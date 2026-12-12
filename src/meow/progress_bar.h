@@ -28,23 +28,55 @@ struct Clock {
  }
  int phaseQ8()const{return int(phaseMs*256/80);}
 };
-inline int waveCenter(int x,int marker,int phaseQ8,bool running){
- if(!running||marker<0||x>=marker||x<=Left)return CenterQ8;
+inline int waveCenterQ8(int xQ8,int marker,int phaseQ8,bool running){
+ if(!running||marker<0||xQ8>=marker*256||xQ8<=Left*256)return CenterQ8;
  // Signed Q8 samples of a gentle 2.25px sine, linearly interpolated.
  static const int16_t sine[32]={0,112,220,320,407,479,532,565,576,565,532,479,407,320,220,112,0,-112,-220,-320,-407,-479,-532,-565,-576,-565,-532,-479,-407,-320,-220,-112};
- unsigned p=unsigned((x*256+8192-phaseQ8)&8191);
+ unsigned p=unsigned(xQ8+8192-phaseQ8)&8191;
  unsigned i=p>>8,f=p&255;
  int wave=(int(sine[i])*(256-int(f))+int(sine[(i+1)&31])*int(f))/256;
  // Taper to the flat rail at both ends, especially at the playhead.
- int taper=x-Left;if(marker-x<taper)taper=marker-x;if(taper>8)taper=8;
- return CenterQ8+wave*taper/8;
+ int taper=xQ8-Left*256;if(marker*256-xQ8<taper)taper=marker*256-xQ8;if(taper>8*256)taper=8*256;
+ return CenterQ8+wave*taper/(8*256);
 }
-inline int coverage(int row,int centerQ8){
+inline int waveCenter(int x,int marker,int phaseQ8,bool running){
+ return waveCenterQ8(x*256,marker,phaseQ8,running);
+}
+inline int coverage(int row,int centerQ8,int halfWidthQ8=256){
  // Pixel coverage of a two-pixel-wide stroke, with fractional edge blending.
  int top=row*256-128,bottom=top+256;
- int lo=top>centerQ8-256?top:centerQ8-256;
- int hi=bottom<centerQ8+256?bottom:centerQ8+256;
+ int lo=top>centerQ8-halfWidthQ8?top:centerQ8-halfWidthQ8;
+ int hi=bottom<centerQ8+halfWidthQ8?bottom:centerQ8+halfWidthQ8;
  return hi>lo?hi-lo:0;
+}
+// Four horizontal subpixel samples integrate the actual sloped stroke.
+// A gently tapered 2.5px core keeps crests and troughs legible in RGB565.
+// Straight rail/paused rendering retains its original exact 2px width.
+struct WaveColumn {
+ int centers[4];
+ int halfWidth;
+};
+inline WaveColumn sampleWave(int x,int marker,int phaseQ8){
+ WaveColumn c;
+ for(int i=0;i<4;i++)c.centers[i]=waveCenterQ8(x*256-96+64*i,marker,phaseQ8,true);
+ int taper=x-Left;if(marker-x<taper)taper=marker-x;
+ if(taper<0)taper=0;if(taper>8)taper=8;
+ c.halfWidth=256+8*taper;
+ return c;
+}
+inline int waveCoverage(int row,const WaveColumn& c){
+ int sum=0;
+ for(int i=0;i<4;i++)sum+=coverage(row,c.centers[i],c.halfWidth);
+ return (sum+2)/4;
+}
+inline uint16_t blend565Rounded(uint16_t bg,uint16_t fg,int alpha){
+ if(alpha<=0)return bg;
+ if(alpha>=256)return fg;
+ const int inv=256-alpha;
+ const int r=(((bg>>11)&31)*inv+((fg>>11)&31)*alpha+128)>>8;
+ const int g=(((bg>>5)&63)*inv+((fg>>5)&63)*alpha+128)>>8;
+ const int b=((bg&31)*inv+(fg&31)*alpha+128)>>8;
+ return uint16_t((r<<11)|(g<<5)|b);
 }
 inline bool markerPixel(int x,int y,int marker){
  if(marker<0)return false;

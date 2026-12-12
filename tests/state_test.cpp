@@ -26,6 +26,25 @@ int main(){
  advancePlayback(a,h,2);assert(a.pos==1);
  a.demoPlaying=false;advancePlayback(a,h,100);assert(a.pos==1);
  transition(a,flags,Idle,20);assert(a.mode==Idle);
+ // The first playing TRACK or STATE consumes the one-shot switch.
+ AppState v;HostState session;UiFlags vf;
+ transition(v,vf,Idle,1);vf.full=false;
+ beginSerialViewSession(session);assert(session.firstPlaybackPending);
+ session.active=true;session.hasTrack=true;session.duration=1000;v.pos=0;
+ firstPlaybackView(v,session,vf,2);assert(v.mode==Idle&&session.firstPlaybackPending&&!vf.full);
+ session.playing=true;firstPlaybackView(v,session,vf,3);
+ assert(v.mode==Music&&!session.firstPlaybackPending&&vf.full);
+ transition(v,vf,Idle,4);vf.full=false;
+ firstPlaybackView(v,session,vf,5);assert(v.mode==Idle&&!vf.full);
+ session.active=false;firstPlaybackView(v,session,vf,6);
+ session.active=true;beginSerialViewSession(session);firstPlaybackView(v,session,vf,7);
+ assert(v.mode==Idle&&!session.firstPlaybackPending&&!vf.full);
+ // A new real pairing re-arms it. If already in Music, consume without redraw.
+ armFirstPlayback(session);transition(v,vf,Music,8);vf.full=false;
+ firstPlaybackView(v,session,vf,9);assert(!session.firstPlaybackPending&&!vf.full);
+ transition(v,vf,Idle,10);vf.full=false;armFirstPlayback(session);v.pos=1000;
+ firstPlaybackView(v,session,vf,11);assert(v.mode==Idle&&session.firstPlaybackPending);
+ v.pos=0;firstPlaybackView(v,session,vf,12);assert(v.mode==Music&&!session.firstPlaybackPending);
  static_assert(ART_SIZE==51200,"art size");
  static_assert(sizeof(ArtCache)<=ART_SIZE+16,"single artwork cache");
  const auto scuba=catSize(0,120,120),banana=catSize(1,75,164),happy=catSize(2,96,96);
@@ -75,6 +94,24 @@ int main(){
    assert(sum==512);
   }
  }
+ // Verify AA integrates the stroke without clipping or invalid alpha.
+ for(int phase=0;phase<8192;phase+=137){
+  for(int marker=pb::Left+1;marker<=pb::Right;marker+=7){
+   for(int x=pb::Left+1;x<marker;x++){
+    auto col=pb::sampleWave(x,marker,phase);
+    int sum=0,maxAlpha=0;
+    for(int y=0;y<pb::Height;y++){
+     int alpha=pb::waveCoverage(y,col);assert(alpha>=0&&alpha<=256);
+     sum+=alpha;if(alpha>maxAlpha)maxAlpha=alpha;
+    }
+    assert(sum>=2*col.halfWidth-4&&sum<=2*col.halfWidth+4);
+    assert(maxAlpha>=240);
+   }
+  }
+ }
+ assert(pb::blend565Rounded(0,0xffff,0)==0);
+ assert(pb::blend565Rounded(0,0xffff,256)==0xffff);
+ assert(pb::blend565Rounded(0,0xffff,128)==0x8410);
  assert(pb::markerPixel(pb::Left,3,pb::Left));
  assert(!pb::markerPixel(pb::Left,0,pb::Left));
  assert(!pb::markerPixel(0,3,-1));

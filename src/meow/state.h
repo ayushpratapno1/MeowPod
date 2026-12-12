@@ -18,6 +18,8 @@ struct AppState {
 struct HostState {
  uint32_t trackId=0,wantedArt=0,duration=0,lastSeen=0;
  bool active=false,hasTrack=false,playing=false;
+ // Serial has no pairing identity: initialize once per boot, not on HELLO retries.
+ bool viewSessionSeen=false,firstPlaybackPending=false;
  uint8_t service=3;
  char title[121]={},artist[81]={};
 };
@@ -40,6 +42,17 @@ inline void transition(AppState& a,UiFlags& flags,Mode m,uint32_t now){
 }
 inline bool playbackRunning(const AppState& a,const HostState& h){
  return h.active?(h.hasTrack&&h.playing&&a.pos<(h.duration?h.duration:MAX_DURATION)):(a.demoMode&&a.demoPlaying);
+}
+// Call on successful NEW pairing in the future BLE transport, not on
+// ordinary reconnects. Serial uses its first accepted HELLO as a proxy.
+inline void armFirstPlayback(HostState& h){h.firstPlaybackPending=true;}
+inline void beginSerialViewSession(HostState& h){
+ if(!h.viewSessionSeen){h.viewSessionSeen=true;armFirstPlayback(h);}
+}
+inline void firstPlaybackView(AppState& a,HostState& h,UiFlags& flags,uint32_t now){
+ if(!h.firstPlaybackPending||!h.active||!h.hasTrack||!playbackRunning(a,h))return;
+ h.firstPlaybackPending=false;
+ if(a.mode==Idle)transition(a,flags,Music,now);
 }
 inline void advancePlayback(AppState& a,const HostState& h,uint32_t elapsed){
  if(h.active&&h.hasTrack&&h.playing){
