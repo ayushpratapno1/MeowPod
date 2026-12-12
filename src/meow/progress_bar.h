@@ -59,8 +59,10 @@ struct WaveColumn {
 inline WaveColumn sampleWave(int x,int marker,int phaseQ8){
  WaveColumn c;
  for(int i=0;i<4;i++)c.centers[i]=waveCenterQ8(x*256-96+64*i,marker,phaseQ8,true);
- int taper=x-Left;if(marker-x<taper)taper=marker-x;
- if(taper<0)taper=0;if(taper>8)taper=8;
+ int taper=x-Left;
+ if(marker-x<taper){taper=marker-x;}
+ if(taper<0){taper=0;}
+ if(taper>8){taper=8;}
  c.halfWidth=256+8*taper;
  return c;
 }
