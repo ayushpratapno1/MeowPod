@@ -22,7 +22,7 @@ extern Adafruit_ILI9341 tft;
 extern Adafruit_ST7789 tft;
 #endif
 constexpr uint32_t SPI_HZ=MEOW_SPI_HZ;
-struct ButtonPresses {bool next,play,mode;};
+struct ButtonPresses {bool next,mode;};
 void beginDisplay();
 void beginSerial();
 ButtonPresses pollButtons(uint32_t now);

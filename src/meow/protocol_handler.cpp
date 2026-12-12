@@ -16,20 +16,20 @@ void handlePacket(const MeowLink::Packet& p){
  auto err=[&](const char* why){rejected++;if(strcmp(why,"ART_OFFSET")==0)offsetErrors++;sendAck(p.seq,false,why);};
  if(p.type==Hello){
   if(n){err("LENGTH");return;}
-  app.automatic=false;host.active=true;toIdle();
+  app.automatic=false;app.demoMode=false;app.demoPlaying=false;host.active=true;clearTrack();if(app.mode==Boot)change(Idle);
   ok(helloCapability());
   return;
  }
  if(p.type==Demo){
   if(n){err("LENGTH");return;}
-  host.active=false;host.hasTrack=false;host.playing=false;cancelArt();app.automatic=true;app.step=0;app.service=0;app.pos=84000;change(Boot);ok();return;
+  host.active=false;clearTrack();app.automatic=true;app.demoMode=true;app.demoPlaying=false;app.step=0;app.service=0;app.pos=84000;change(Boot);app.entered=millis();ui.full=true;ok();return;
  }
  if(!host.active){err("HELLO_REQUIRED");return;}
  switch(p.type){
  case Capabilities:{
   if(n){err("LENGTH");return;}
   char caps[96];
-  snprintf(caps,sizeof(caps),"CAPS 1 %u %u %lu 160 160",unsigned(MAX_PAYLOAD),unsigned(maxArtworkWindow()),static_cast<unsigned long>(FeaturePacked|FeatureRice|FeatureResume|FeatureStats|FeatureDisplayed));
+  snprintf(caps,sizeof(caps),"CAPS 1 %u %u %lu 160 160",unsigned(MAX_PAYLOAD),unsigned(maxArtworkWindow()),static_cast<unsigned long>(FeaturePacked|FeatureRice|FeatureResume|FeatureStats|FeatureDisplayed|FeatureView));
   ok(caps);return;
  }
  case LinkStats:{
@@ -45,6 +45,7 @@ void handlePacket(const MeowLink::Packet& p){
   snprintf(report,sizeof(report),"OFFSET %lu %08lx",static_cast<unsigned long>(artCache.received),static_cast<unsigned long>(artCache.crc^0xffffffffu));
   ok(report);return;
  }
+ case SetView:{if(n!=1||d[0]>1){err("VIEW_FIELDS");return;}app.automatic=false;change(d[0]?Music:Idle);ok();return;}
  case Ping:if(n){err("LENGTH");return;}ok();return;
  case MeowLink::Idle:if(n){err("LENGTH");return;}toIdle();ok();return;
  case Track:{
@@ -53,23 +54,18 @@ void handlePacket(const MeowLink::Packet& p){
   uint16_t color=u16(d+16);uint8_t svc=d[18],playing=d[19],tl=d[20],al=d[21];
   if(!id||dur>MAX_DURATION||position>MAX_DURATION||svc>3||playing>1||!tl||tl>120||al>80||n!=22+tl+al||!printable(d+22,tl+al)){err("TRACK_FIELDS");return;}
   bool changed=!host.hasTrack||host.trackId!=id||host.wantedArt!=art||host.duration!=dur||host.service!=svc||liveTheme.art!=color||strlen(host.title)!=tl||memcmp(host.title,d+22,tl)||strlen(host.artist)!=al||memcmp(host.artist,d+22+tl,al);
-  bool newTrack=!host.hasTrack||host.trackId!=id;
   if(artCache.receivingId&&artCache.receivingId!=art)cancelArt();
   host.trackId=id;host.wantedArt=art;host.duration=dur;host.service=svc;host.playing=playing;host.hasTrack=true;
   memcpy(host.title,d+22,tl);host.title[tl]=0;memcpy(host.artist,d+22+tl,al);host.artist[al]=0;
   liveTheme.name=serviceNames[svc];liveTheme.accent=serviceColors[svc];liveTheme.art=color;
   liveTheme.bg=mix565(rgb(16,19,28),color,1,5);
-  app.pos=dur?min(position,dur):position;ui.progress=true;
-  if(newTrack||isMusic(app.mode)){
-   Mode target=playing?Playing:Paused;if(app.mode!=target)change(target);
-   if(changed)ui.full=true;
-  }
+  app.pos=dur?min(position,dur):position;mediaChanged(app,ui,changed);
   ok(art&&artCache.cachedId==art&&!artCache.receivingId?"CACHED":"TRACK");return;
  }
  case State:{
   if(n!=9||!host.hasTrack||u32(d)!=host.trackId||d[8]>1||u32(d+4)>MAX_DURATION){err("STATE_FIELDS");return;}
   uint32_t position=u32(d+4);app.pos=host.duration?min(position,host.duration):position;host.playing=d[8];ui.progress=true;
-  if(isMusic(app.mode)&&app.mode!=(host.playing?Playing:Paused))change(host.playing?Playing:Paused);
+
   ok();return;
  }
  case ArtBegin:{
@@ -107,7 +103,7 @@ void handlePacket(const MeowLink::Packet& p){
  }
 }
 void checkHostTimeout(){
- if(host.active&&millis()-host.lastSeen>HOST_TIMEOUT){hostTimeouts++;host.active=false;app.automatic=false;toIdle();sendEvent("TIMEOUT");}
+ if(host.active&&millis()-host.lastSeen>HOST_TIMEOUT){hostTimeouts++;host.active=false;app.automatic=false;clearTrack();sendEvent("TIMEOUT");}
 }
 
 } // namespace meow

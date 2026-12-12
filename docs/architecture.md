@@ -8,14 +8,14 @@ V0.6.3 modular color firmware (CI and Wokwi validated). The app retains the coop
 | src/meow/state.* | AppState, HostState, ArtCache, UiFlags, themes, transitions, playback clock |
 | src/meow/hardware.* | Driver selection, SPI, serial initialization, debounced simulation buttons, capability string |
 | src/meow/display.* | Shared stripe/scratch buffers, canvas transfers, basic drawing |
-| src/meow/ui_music.* | Music screen, cover, marquee, play/pause and progress invalidation |
-| src/meow/ui_idle.* | Sprite decoding, dirty rectangle and source-time scheduler |
+| src/meow/ui_music.* | Read-only music screen, scaled cover, marquee, wave and timestamps |
+| src/meow/ui_idle.* | Sprite decoding, scaled dirty rectangle and source-time scheduler |
 | src/meow/protocol_handler.* | Validated MeowLink commands, artwork transactions and host timeout |
 | src/meow/serial_transport.* | Parser input, ACK and event output |
 | src/meow/perf_stats.* | Frame counters, heap and timing diagnostics |
 | include/MeowLink.h, MeowCodec.h, MeowArtRice.h | Unchanged framing/CRC and decoders |
 | include/animations, include/artwork | Unchanged asset headers |
-| tools/ | Unchanged host CLI and encoders |
+| tools/ | Host CLI, encoders and slot-aware GIF conversion |
 
 Hardware selection remains compile-time; the HAL exposes the concrete Adafruit driver so existing SPI calls remain unchanged. Protocol logic calls the serial adapter's reply functions; a general transport interface is a later step. Demo artwork inclusion remains a compile-time rendering choice; hardware buttons remain disabled. The legacy OLED target remains separate in src/main.cpp and legacy/.
 
@@ -25,6 +25,8 @@ No gradient/corner changes, DMA, RTOS tasks, new cache slots, Unicode, BLE or OS
 
 ## Development sequence
 
-V0.6.2 testing/tooling/docs (CI validated); V0.6.3 modular refactor (validated); V0.6.4 diagnostics and resumable transfers (beta, validation pending); V0.7 Windows media-session bridge via serial; V0.7.1 Unicode/UX; V0.8 BLE feasibility and integration; V0.8.1 Android; V0.9 physical USB prototype; V0.9.1 battery/enclosure; V1.0 portable device. BLE and physical timing claims require appropriate tests. Hardware purchase, power circuitry and control mapping remain separate decisions.
+V0.6.2 testing/tooling/docs (CI validated); V0.6.3 modular refactor (validated); V0.6.4 diagnostics and resumable transfers (validated); V0.6.5 display redesign (beta, validation pending); V0.7 read-only Windows media-session bridge via serial; V0.7.1 Unicode; V0.7.2 static image upload/storage via serial; V0.8 BLE feasibility and integration; V0.8.1 Android; V0.9 physical USB prototype; V0.9.1 battery/enclosure; V1.0 portable device. BLE and physical timing claims require appropriate tests. Hardware purchase, power circuitry and control mapping remain separate decisions.
 
 V0.6.4 extends the protocol handler and serial adapter with optional capability/statistics/offset queries and a post-display-transfer event. See [protocol reliability](v0.6.4-reliability.md). Transport remains serial; no BLE yet.
+
+V0.6.5 separates Boot/Idle/Music view from host playing state, with a separate explicit demo state. SET_VIEW selects a view without altering playback. Custom phone GIF upload is out of scope; static image upload remains planned. See [display redesign](v0.6.5-display.md).

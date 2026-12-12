@@ -22,16 +22,6 @@
     },
     {
       "type": "wokwi-pushbutton",
-      "id": "play",
-      "top": 410,
-      "left": 150,
-      "attrs": {
-        "color": "green",
-        "label": "PLAY/PAUSE"
-      }
-    },
-    {
-      "type": "wokwi-pushbutton",
       "id": "mode",
       "top": 410,
       "left": 300,
@@ -60,24 +50,6 @@
     ],
     [
       "next:2.l",
-      "esp:GND.1",
-      "black",
-      [
-        "v24",
-        "*"
-      ]
-    ],
-    [
-      "esp:7",
-      "play:1.l",
-      "green",
-      [
-        "*",
-        "v-24"
-      ]
-    ],
-    [
-      "play:2.l",
       "esp:GND.1",
       "black",
       [

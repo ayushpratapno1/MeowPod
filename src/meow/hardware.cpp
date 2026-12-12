@@ -15,7 +15,7 @@ struct Button{
  void begin(){pinMode(pin,INPUT_PULLUP);}
  bool poll(uint32_t now){bool r=digitalRead(pin);if(r!=raw){raw=r;changed=now;}if(raw!=stable&&now-changed>=30){stable=raw;return !stable;}return false;}
 };
-Button next(6),play(7),toggle(10);
+Button next(6),toggle(10);
 #endif
 void beginSerial(){
 #if MEOW_COLOR_SIM
@@ -26,7 +26,7 @@ void beginSerial(){
 void beginDisplay(){
  SPI.begin(SCK_PIN,-1,MOSI_PIN,1);
 #if MEOW_COLOR_SIM
- tft.begin(SPI_HZ);next.begin();play.begin();toggle.begin();
+ tft.begin(SPI_HZ);next.begin();toggle.begin();
 #else
  tft.init(240,280);tft.setSPISpeed(SPI_HZ);
 #endif
@@ -34,9 +34,9 @@ void beginDisplay(){
 }
 ButtonPresses pollButtons(uint32_t now){
 #if MEOW_COLOR_SIM
- return {next.poll(now),play.poll(now),toggle.poll(now)};
+ return {next.poll(now),toggle.poll(now)};
 #else
- (void)now;return {false,false,false};
+ (void)now;return {false,false};
 #endif
 }
 uint8_t maxArtworkWindow(){return MEOW_COLOR_SIM?4:1;}

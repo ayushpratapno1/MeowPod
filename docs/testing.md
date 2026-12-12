@@ -46,3 +46,9 @@ Native state_test checks view transitions, dirty-region invalidation, host playb
 
 ## V0.6.3 acceptance
 All six [CI jobs](https://github.com/ayushpratapno1/MeowPod/actions/runs/48392787380) passed. User reported 15/15 visual/functional regression checks and 15 Python tests. Local color_sim static RAM 75020 B, flash 840717 B, free heap 233428 B, min 226872 B, largest block 114676 B; real cover 25.7 s, verified cache hit. One Scuba skip was reported during an interactive interval, not a sustained steady-state regression. V0.6.4 requires revalidation of these properties and controlled recovery tests described in [protocol reliability](v0.6.4-reliability.md).
+
+## V0.6.4 acceptance
+All six CI jobs and 23 host tests passed; Wokwi normal cover 25.6 s, deliberate fifth-packet omission recovered from 3840 decoded bytes in 34.4 s. Static RAM 75052 B, flash 841583 B, free heap 233396 B, min 226840 B. Heartbeat and initial HELLO timeouts still observed. Underlying cause and window sweep remain unresolved.
+
+## V0.6.5 regression
+Use the [display regression checklist](v0.6.5-display.md) instead of old physical playback button tests. Expect 27 Python tests and updated native state/scaling tests. Measure scaled sprite throughput and wave visual behavior on Wokwi; physical timing still unverified.

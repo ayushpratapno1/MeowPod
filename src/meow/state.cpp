@@ -24,6 +24,7 @@ uint16_t mix565(uint16_t a,uint16_t b,int n,int d){
 }
 void change(Mode m){transition(app,ui,m,millis());}
 void cancelArt(){artCache.receivingId=artCache.received=0;artCache.crc=0xffffffffu;}
-void toIdle(){host.hasTrack=false;host.playing=false;host.wantedArt=host.trackId=host.duration=0;app.pos=0;cancelArt();if(app.mode!=Idle)change(Idle);}
+void clearTrack(){host.hasTrack=false;host.playing=false;host.wantedArt=host.trackId=host.duration=0;app.pos=0;cancelArt();if(isMusic(app.mode))ui.full=true;}
+void toIdle(){clearTrack();change(Idle);}
 
 } // namespace meow

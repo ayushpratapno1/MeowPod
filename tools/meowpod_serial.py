@@ -19,7 +19,7 @@ SERVICES = {"spotify": 0, "youtube": 1, "apple": 2, "other": 3}
 class Cmd(IntEnum):
     HELLO=1; TRACK=2; STATE=3; ART_BEGIN=4; ART_CHUNK=5; ART_END=6
     IDLE=7; DEMO=8; PING=9; ART_ABORT=10; ART_PACKED=11; ART_RICE=12
-    CAPABILITIES=13; ART_STATUS=14; LINK_STATS=15
+    CAPABILITIES=13; ART_STATUS=14; LINK_STATS=15; SET_VIEW=16
 
 def frame(cmd, seq, payload=b""):
     if len(payload)>520:
@@ -109,6 +109,7 @@ FEATURE_RICE=2
 FEATURE_RESUME=4
 FEATURE_STATS=8
 FEATURE_DISPLAYED=16
+FEATURE_VIEW=32
 
 def parse_capabilities(reply):
     fields=reply.split()
@@ -321,6 +322,13 @@ class Session:
             message=f"{'Playing' if play else 'Paused'} at {p//60000}:{p//1000%60:02d} (device acknowledged)."
             if announce:print(message)
             else:self.link.diagnostic(message)
+    def view(self,music):
+        """Select a screen without changing track metadata or playback."""
+        with self.link.lock:
+            if not self.claimed:self.hello()
+            if not self.link.features&FEATURE_VIEW:
+                raise ProtocolError("Display mode selection requires V0.6.5 or newer")
+            self.link.request(Cmd.SET_VIEW,bytes([int(music)]))
     def idle(self,demo=False):
         with self.link.lock:
             self.link.request(Cmd.DEMO if demo else Cmd.IDLE)
@@ -333,8 +341,7 @@ class Session:
                     self.link.request(Cmd.PING)
                     events,self.link.events=self.link.events,[]
                     for event in events:
-                        if event=="TOGGLE" and self.ident:self.state(playing=not self.playing,announce=False)
-                        elif event=="NEXT":self.link.diagnostic("NEXT received; use load to simulate the next track.")
+                        if event in ("TOGGLE","NEXT"):self.link.diagnostic("Legacy playback control ignored in read-only companion.")
             except Exception as exc:
                 print("\nLink heartbeat failed:",exc,flush=True)
                 self.claimed=False;self.ident=0
@@ -343,14 +350,15 @@ HELP="""Commands:
   load "Song title" "Artist name" duration_seconds spotify|youtube|apple|other ["C:/path/cover.jpg"]
   sample             load generated test cover and metadata
   noart              load a track with a fallback cover
-  play / pause
+  music / cats       select display mode without changing playback
+  play / pause       simulate host playback state (not device controls)
   status             show host playback state
   stats              query device link counters
   seek seconds
   idle               stop track and return to cats
   demo               restore original automatic demo
   hello              claim serial control again
-  quit               disconnect; device returns to idle after timeout
+  quit               disconnect; selected display mode is retained
 Use forward slashes in quoted Windows file paths. A load without a path uses generated artwork."""
 
 def main():
@@ -392,6 +400,8 @@ def main():
                     with link.lock:
                         pos=session.current()
                         print(f"Host: {'playing' if session.playing else 'paused'} at {pos//60000}:{pos//1000%60:02d}; track={session.ident}; connected={session.claimed}")
+                elif cmd=="music":session.view(True)
+                elif cmd=="cats":session.view(False)
                 elif cmd=="play":session.state(playing=True)
                 elif cmd=="pause":session.state(playing=False)
                 elif cmd=="seek" and len(parts)==2:session.state(position=int(float(parts[1])*1000))

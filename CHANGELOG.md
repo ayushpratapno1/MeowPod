@@ -1,6 +1,14 @@
 # Changelog
 
-## V0.6.4 — Protocol reliability (beta, validation pending)
+## V0.6.5 — Read-only display and animation customization (beta, validation pending)
+- Independent display view and playback state; Cat is default, Music stays selected through pause, track changes and disconnect.
+- 190 × 190 visible album cover from unchanged 160 × 160 source, wave/straight progress, both time labels retained, no playback icons.
+- Scuba fits 168 × 168, Happy fits 180 × 180, Banana remains 75 × 164; source assets and delays unchanged.
+- Two simulator buttons (Next Cat, Mode); SET_VIEW protocol extension and CLI music/cats commands.
+- Simplified GIF replacement command and tests for slot sizing, source delay retention, and independent playback/view state.
+- Phone image upload remains planned; phone GIF upload removed from scope.
+
+## V0.6.4 — Protocol reliability (validated simulation baseline)
 - Optional structured V1 capabilities, cumulative parser/link counters and artwork displayed event.
 - Resume interrupted transfers from a verified decoded prefix and packet boundary; fall back to one complete retry if needed.
 - CLI window selection and explicit one-shot dropped-artwork-packet injection for repeatable experiments.
