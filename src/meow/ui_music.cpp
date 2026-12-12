@@ -1,4 +1,5 @@
 #include "ui_music.h"
+#include "progress_bar.h"
 #include "display.h"
 #include "hardware.h"
 #include "serial_transport.h"
@@ -13,8 +14,10 @@ namespace meow {
 // Read-only music layout; artwork is scaled from the existing 160x160 cache.
 constexpr int COVER=190,CX=(W-COVER)/2,CY=24;
 constexpr int TITLE_Y=217,ARTIST_Y=245,BAR_Y=255,TIME_Y=270;
-constexpr int BAR_X=14,BAR_W=212,BAR_H=12;
-constexpr uint32_t WAVE_INTERVAL=50;
+constexpr int BAR_X=14,BAR_W=ProgressBar::Width,BAR_H=ProgressBar::Height;
+constexpr int PROGRESS_Y=BAR_Y+2;
+static_assert(BAR_W*BAR_H<=W*8,"Progress region fits shared stripe");
+ProgressBar::Clock waveClock;
 bool lastRunning=false;
 GFXcanvas1 timeCanvas(48,8);
 GFXcanvas1 titleCanvas(216,26);
@@ -141,28 +144,43 @@ void initTitle(){
  titleWidth=w;titleBearing=x;titleFrame(titleEpoch);
 }
 bool musicAvailable(){return host.active?host.hasTrack:app.demoMode;}
-void progress(uint32_t now){
+// Fractional coverage makes the slow-moving wave smooth without a float
+// sine per pixel or an additional canvas.
+static uint16_t blendStroke(uint16_t bg,uint16_t fg,int alpha){
+ if(alpha<=0)return bg;
+ if(alpha>=256)return fg;
+ return mix565(bg,fg,alpha,256);
+}
+void progress(uint32_t now,bool force=false){
  const Theme& t=activeTheme();
  const uint32_t duration=activeDuration();
- int n=duration?int(uint64_t(app.pos)*BAR_W/duration):0;if(n>BAR_W)n=BAR_W;
- bool running=playbackRunning(app,host);
- // A decorative wave, not audio analysis. The color boundary encodes exact
- // progress; at zero or unknown duration the muted track still moves.
- if(running||running!=lastRunning||n!=lastBar){
-  static const int8_t wave[32]={0,1,2,2,3,3,4,4,4,4,4,3,3,2,2,1,0,-1,-2,-2,-3,-3,-4,-4,-4,-4,-4,-3,-3,-2,-2,-1};
-  int phase=(now/25)%32;
-  tft.startWrite();tft.setAddrWindow(BAR_X,BAR_Y,BAR_W,BAR_H);
-  for(int y=0;y<BAR_H;y+=8){
-   int rows=min(8,BAR_H-y);
-   for(int j=0;j<rows;j++)for(int x=0;x<BAR_W;x++){
-    int cy=5+(running?wave[(x+32-phase)&31]:0);
-    int dy=y+j-cy;
-    stripe[j*BAR_W+x]=(dy>=-1&&dy<=1)?(x<n?t.accent:MUTED):t.bg;
+ const int marker=ProgressBar::head(app.pos,duration);
+ const bool running=playbackRunning(app,host)&&marker>=0;
+ if(force)waveClock.reset(now,running);
+ bool due=force||waveClock.update(now,running);
+ if(force||running!=lastRunning||due||((!running||ui.progress)&&marker!=lastBar)){
+  // While playing, update only the played area and playhead. On a seek,
+  // restore the old marker/played portion too; untouched rail stays flat.
+  auto span=ProgressBar::redrawSpan(lastBar,marker,running,lastRunning,force);
+  int width=span.x1-span.x0;
+  if(width>0){
+   // Generate one column at a time so wave math is evaluated once per x.
+   for(int x=span.x0;x<span.x1;x++){
+    const bool rail=x>=ProgressBar::Left&&x<=ProgressBar::Right;
+    const int cy=ProgressBar::waveCenter(x,marker,waveClock.phaseQ8(),running);
+    const uint16_t fg=marker>=0&&x<=marker?t.accent:MUTED;
+    for(int y=0;y<BAR_H;y++){
+     uint16_t pixel=rail?blendStroke(t.bg,fg,ProgressBar::coverage(y,cy)):t.bg;
+     if(ProgressBar::markerPixel(x,y,marker))pixel=WHITE;
+     stripe[y*width+x-span.x0]=pixel;
+    }
    }
-   tft.writePixels(stripe,rows*BAR_W,true,false);
+   tft.startWrite();tft.setAddrWindow(BAR_X+span.x0,PROGRESS_Y,width,BAR_H);
+   tft.writePixels(stripe,width*BAR_H,true,false);tft.endWrite();
   }
-  tft.endWrite();lastBar=n;lastRunning=running;
+  lastBar=marker;lastRunning=running;
  }
+ // Clock text remains independent from the animation frame cadence.
  uint32_t sec=app.pos/1000;
  if(sec!=lastSecond&&timeCanvas.getBuffer()){
   char time[12];formatTime(time,sizeof(time),app.pos);
@@ -184,15 +202,13 @@ void music(){
  textAt(14,ARTIST_Y,artist,MUTED);
  lastBar=-1;lastSecond=UINT32_MAX;
  char total[12];formatTime(total,sizeof(total),activeDuration(),activeDuration()!=0);
- textAt(226-int(strlen(total))*6,TIME_Y,total,MUTED);progress(millis());ui.progress=false;
+ textAt(226-int(strlen(total))*6,TIME_Y,total,MUTED);progress(millis(),true);ui.progress=false;
 }
 void tickMusic(uint32_t now){
  if(!musicAvailable())return;
  if(ui.cover){refreshLiveCover();ui.cover=false;}
- bool running=playbackRunning(app,host);
- if(ui.progress||running!=lastRunning||(running&&now-app.lastDraw>=WAVE_INTERVAL)){
-  progress(now);app.lastDraw=now;ui.progress=false;
- }
+ // Sample AFTER any blocking cover transfer, not the stale loop timestamp.
+ now=millis();progress(now);ui.progress=false;
  if(titleWidth>216&&now-lastTitle>=45){titleFrame(now);lastTitle=now;}
 }
 

@@ -1,5 +1,6 @@
 #include "../src/meow/state.h"
 #include "../src/meow/sprite_scale.h"
+#include "../src/meow/progress_bar.h"
 #include <cassert>
 #include <cstdio>
 using namespace meow;
@@ -43,5 +44,47 @@ int main(){
    assert(scaledEdge(s,src,dst)<=x&&x<scaledEdge(s+1,src,dst));
   }
  }
- puts("Display mode, playback clock and sprite scaling tests passed");
+ // Progress geometry and frame pacing, independent of Arduino/SPI.
+ namespace pb=meow::ProgressBar;
+ assert(pb::head(0,1000)==pb::Left);
+ assert(pb::head(1000,1000)==pb::Right&&pb::head(2000,1000)==pb::Right);
+ assert(pb::head(100,0)==-1);
+ int previous=pb::Left;
+ for(uint32_t t=0;t<=10000;t++){
+  int x=pb::head(t,10000);assert(x>=previous&&x<=pb::Right);previous=x;
+ }
+ pb::Clock clock;clock.reset(100,true);
+ assert(!clock.update(139,true));assert(clock.update(140,true));
+ assert(clock.phaseQ8()==128);
+ assert(clock.update(200,true));assert(clock.remainder==20);
+ assert(clock.update(220,true));assert(clock.remainder==0);
+ assert(clock.phaseQ8()==384);
+ assert(clock.update(2660,true));assert(clock.phaseQ8()==0);
+ assert(clock.update(2670,false));assert(!clock.update(3000,false));
+ assert(clock.phaseQ8()==0);assert(clock.update(3010,true));
+ assert(!clock.update(3049,true));assert(clock.update(3050,true));
+ clock.reset(UINT32_MAX-19,true);
+ assert(clock.update(20,true)&&clock.phaseQ8()==128);
+ for(int phase=0;phase<8192;phase+=113)for(int marker=pb::Left;marker<=pb::Right;marker++){
+  for(int x=0;x<pb::Width;x++){
+   int center=pb::waveCenter(x,marker,phase,true);
+   assert(center>=pb::CenterQ8-576&&center<=pb::CenterQ8+576);
+   if(x>=marker||x<=pb::Left)assert(center==pb::CenterQ8);
+   assert(pb::waveCenter(x,marker,phase,false)==pb::CenterQ8);
+   int sum=0;for(int y=0;y<pb::Height;y++)sum+=pb::coverage(y,center);
+   assert(sum==512);
+  }
+ }
+ assert(pb::markerPixel(pb::Left,3,pb::Left));
+ assert(!pb::markerPixel(pb::Left,0,pb::Left));
+ assert(!pb::markerPixel(0,3,-1));
+ auto full=pb::redrawSpan(-1,100,true,false,true);
+ assert(full.x0==0&&full.x1==pb::Width);
+ auto playing=pb::redrawSpan(100,101,true,true,false);
+ assert(playing.x0==0&&playing.x1==105);
+ auto seek=pb::redrawSpan(180,30,false,true,false);
+ assert(seek.x0==0&&seek.x1==184);
+ auto paused=pb::redrawSpan(100,100,false,false,false);
+ assert(paused.x0==paused.x1);
+ puts("Display mode, playback clock, sprite scaling and progress bar tests passed");
 }
