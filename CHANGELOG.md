@@ -6,6 +6,7 @@
 - Scuba fits 168 × 168, Happy fits 180 × 180, Banana remains 75 × 164; source assets and delays unchanged.
 - Two simulator buttons (Next Cat, Mode); SET_VIEW protocol extension and CLI music/cats commands.
 - Simplified GIF replacement command and tests for slot sizing, source delay retention, and independent playback/view state.
+- Fix low-color GIF palette length by padding unused entries and retaining atlas indices; add two decoded-pixel regression tests.
 - Phone image upload remains planned; phone GIF upload removed from scope.
 
 ## V0.6.4 — Protocol reliability (validated simulation baseline)

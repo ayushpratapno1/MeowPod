@@ -38,12 +38,21 @@ def convert(path,name,size,out,colors_count=32):
     atlas=Image.new("RGB",(w,h*len(frames)))
     for i,f in enumerate(frames):atlas.paste(f,(0,i*h))
     palette=atlas.quantize(colors=colors_count,method=Image.Quantize.MEDIANCUT,dither=Image.Dither.NONE)
-    p=palette.getpalette()[:colors_count*3];colors=[((r&248)<<8)|((g&252)<<3)|(b>>3) for r,g,b in zip(p[::3],p[1::3],p[2::3])]
+    # Pillow can return fewer palette entries than requested, especially
+    # for simple GIFs. The firmware requires a fixed 16/32-entry table.
+    p=palette.getpalette()[:colors_count*3]
+    if not p or len(p)%3:raise ValueError("invalid RGB palette")
+    actual=len(p)//3
+    # Keep the indices already computed for the shared atlas. Re-quantizing
+    # against a padded palette could select an unintended unused index.
+    indexed=palette.tobytes()
+    if max(indexed)>=actual:raise ValueError("palette index")
+    p.extend(p[:3]*(colors_count-actual))
+    colors=[((r&248)<<8)|((g&252)<<3)|(b>>3) for r,g,b in zip(p[::3],p[1::3],p[2::3])]
     raw_frames=[]
-    for f in frames:
-        raw=f.quantize(palette=palette,dither=Image.Dither.NONE).tobytes()
-        if max(raw)>=colors_count:raise ValueError("palette index")
-        if colors_count==16:raw=bytes((raw[i]<<4)|raw[i+1] for i in range(0,len(raw),2))
+    for i in range(len(frames)):
+        raw=indexed[i*w*h:(i+1)*w*h]
+        if colors_count==16:raw=bytes((raw[j]<<4)|raw[j+1] for j in range(0,len(raw),2))
         raw_frames.append(raw)
     out.parent.mkdir(parents=True,exist_ok=True)
     header=sprite_header(name,w,h,4 if colors_count==16 else 8,colors,durations,raw_frames)
