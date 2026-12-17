@@ -1,6 +1,14 @@
 # Changelog
 
-## V0.6.5 — Read-only display and animation customization (beta, validation pending)
+## V0.7 — Windows media bridge (beta)
+- Read-only Windows Global System Media Transport Controls integration: live title, artist, provider theme, duration, position, playback state and thumbnail.
+- Convert real thumbnails into the existing 160 × 160 RGB565 artwork format; metadata first, CRC-verified cache and safe resume reused.
+- Poll Windows independently of serial I/O; coalesce updates, synchronize playback during acknowledged artwork windows and cancel superseded covers.
+- Reconnect with bounded backoff, restore the latest song and position, and keep the selected display mode under V0.6.5 firmware semantics.
+- Add monitor-only diagnostics, optional source/theme overrides, Windows dependency installation and regression tests. Windows + Wokwi acceptance tests pending.
+- No firmware, GIF, progress-wave, UI, protocol wire-format or MCU memory changes. BLE, Unicode rendering and custom image upload remain future milestones.
+
+## V0.6.5 — Read-only display and animation customization (validated simulation baseline)
 - Independent display view and playback state; Cat is default, Music stays selected through pause, track changes and disconnect.
 - 190 × 190 visible album cover from unchanged 160 × 160 source, wave/straight progress, both time labels retained, no playback icons.
 - Scuba fits 168 × 168, Happy fits 180 × 180, Banana remains 75 × 164; source assets and delays unchanged.

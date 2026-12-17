@@ -2,7 +2,7 @@
 
 A tiny cat-themed music companion keychain, built around an ESP32-C3 and a 1.69-inch 240 × 280 ST7789 color display. It mirrors the host's now-playing information as a read-only display; it does not play audio itself.
 
-**Stable baseline:** V0.6.4, validated in Wokwi and CI. V0.6.5 display redesign is in validation on `beta`.
+**Stable firmware baseline:** V0.6.5, validated in Wokwi and CI. V0.7 adds a Windows media companion on `beta`; Windows/Wokwi integration testing is pending.
 
 [![MeowPod CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml/badge.svg?branch=beta)](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml)
 
@@ -12,7 +12,7 @@ A tiny cat-themed music companion keychain, built around an ESP32-C3 and a 1.69-
 - Dynamic music metadata, 160 × 160 RGB565 artwork scaled to 190 × 190 on screen, adaptive theme, scrolling titles and a playback-state wave with elapsed/total time.
 - Lossless RLE/LZ/Rice artwork transport, CRC checks, single-cover cache and bounded recovery.
 - Read-only music display, manual Cat/Music views and simulated playback-state updates via the Python serial test client.
-- USB-powered development plan; no BLE, live OS media bridge, battery or enclosure yet.
+- V0.7 beta: read-only Windows now-playing bridge over the existing serial protocol. No music playback controls, streaming-service tokens, BLE, battery or enclosure yet.
 
 ## Quick start: hardware-free development
 
@@ -35,6 +35,23 @@ The default endpoint is `rfc2217://localhost:4000`. Enter `music` to select Musi
 ```text
 load "Song" "Artist" 200 spotify "C:/path/cover.jpg"
 ```
+
+## Windows live music (V0.7 beta)
+
+On Windows 10 1809+ or Windows 11, install the companion dependencies:
+
+```sh
+python -m pip install -r tools/requirements-v0.7-windows.txt
+python tools/meowpod_windows.py --monitor
+```
+
+The monitor reads the Windows media session without connecting to a device. Stop it with Ctrl+C. Start Wokwi (V0.6.5 firmware works unchanged), close the manual serial client, and run:
+
+```sh
+python tools/meowpod_windows.py --verbose
+```
+
+Play, pause, seek and change music normally on your PC. The bridge mirrors the Windows-selected media session; the device's MODE button still owns the Cat/Music selection after the first playback. Use `--service youtube` for a browser session that does not identify YouTube Music, or `--port COMx` for a future wired device. See [Windows bridge setup, limitations and acceptance tests](docs/v0.7-windows-bridge.md).
 
 ## Firmware targets and wiring
 

@@ -224,22 +224,25 @@ class Link:
             return [replies[seq] for seq in order]
     def request(self,cmd,payload=b"",timeout=12):
         return self.exchange([(cmd,payload)],timeout)[0]
-    def upload(self,art_id,raw,allow_resume=True):
+    def upload(self,art_id,raw,allow_resume=True,checkpoint=None):
         if len(raw)!=ART_SIZE or zlib.crc32(raw)!=art_id:
             raise ValueError("art size/CRC mismatch")
         with self.lock:
             # Plan before ART_BEGIN so CPU-side encoding does not consume
             # the active artwork transfer's inactivity allowance.
             commands=list(artwork_packets(art_id,raw,self.packed,self.rice))
+            if checkpoint:checkpoint()
             if self.request(Cmd.ART_BEGIN,struct.pack("<I",art_id))=="CACHED":return False
             try:
                 wire_bytes=sum(len(payload)+12 for _,payload in commands)
                 print(f"Artwork transfer: {len(commands)} packets, {wire_bytes:,} framed bytes, window={self.window}.",flush=True)
                 def send_from(index):
                     while index<len(commands):
+                        if checkpoint:checkpoint()
                         count=min(self.window,len(commands)-index)
                         self.exchange(commands[index:index+count],timeout=20)
                         index+=count
+                    if checkpoint:checkpoint()
                     self.request(Cmd.ART_END,struct.pack("<I",art_id))
                 try:send_from(0)
                 except (TimeoutError,ProtocolError) as exc:

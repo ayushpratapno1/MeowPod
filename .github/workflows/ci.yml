@@ -69,3 +69,21 @@ jobs:
           g++ -std=c++11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie -Iinclude tests/codec_bridge.cpp -o build/native/codec_bridge
       - name: Verify Python encoders against the C++ firmware decoders
         run: python tools/check_native_codecs.py build/native/codec_bridge
+  windows:
+    name: Windows companion (Python ${{ matrix.python }})
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -r tools/requirements-v0.7-windows.txt
+      - name: Verify installed WinRT projection imports
+        run: python -c "from meowpod_windows import WindowsSource; from winrt.windows.storage.streams import InputStreamOptions; WindowsSource(); print(InputStreamOptions.NONE)"
+        working-directory: tools
+      - run: python -m unittest discover -s tools -p 'test_*.py'
