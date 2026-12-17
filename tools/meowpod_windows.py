@@ -210,7 +210,16 @@ class WindowsSource:
     def select(self):
         current = self.manager.get_current_session()
         if not self.source_filter:
-            return current
+            # Windows can surface a dormant player between two browser songs.
+            # Let an initial paused session through, but a different application
+            # must be playing before it can displace the displayed track.
+            if (current is None or self.art_identity is None
+                    or current.source_app_user_model_id == self.art_identity[0]
+                    or current.get_playback_info().playback_status == self.playing_status):
+                return current
+            return next((s for s in self.manager.get_sessions()
+                         if s.source_app_user_model_id == self.art_identity[0]
+                         and s.get_playback_info().playback_status == self.playing_status), None)
         if current and self.source_filter in current.source_app_user_model_id.casefold():
             return current
         matches = [s for s in self.manager.get_sessions()
@@ -247,6 +256,10 @@ class WindowsSource:
         if props is None or not (props.title or props.artist):
             return False
         media = self.snapshot(session, props)
+        # The session can pause while its asynchronous properties are loading.
+        if (not self.source_filter and self.art_identity and not media.playing
+                and media.source != self.art_identity[0]):
+            return False
         now = self.clock()
         if not self.gate.accept(media, now):
             return True  # A transient duration/title combination is not a new track.
@@ -382,7 +395,7 @@ class Mirror:
                         print("Artwork superseded; syncing latest track.", flush=True)
                         return
                     self.last_io = self.clock()
-                    # A recovered transfer falls back to one packet at a time.
+                    # Only a partial transfer needs single-packet recovery.
                     # After a later clean transfer, probe back toward the negotiated limit.
                     if not self.link.last_upload_recovered and self.link.window < self.window_ceiling:
                         self.link.window = min(self.window_ceiling, 2 * self.link.window)
@@ -454,7 +467,7 @@ async def observe(source, latest, monitor=False):
         if previous and previous.playing:
             latest.publish(previous.paused(time.monotonic()))
         if last_report != "none":
-            print("No active Windows media session; retaining last track paused.", flush=True)
+            print("Waiting for playback. Any previous track stays paused.", flush=True)
             last_report = "none"
 
     while True:

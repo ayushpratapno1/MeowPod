@@ -309,6 +309,7 @@ class BridgeTests(unittest.TestCase):
 
     def test_upload_checkpoint_aborts_after_first_window(self):
         link = Link.__new__(Link)
+        link.verbose = False
         link.lock = threading.RLock()
         link.packed = link.rice = False
         link.window = 4
@@ -412,6 +413,37 @@ class SourceTests(unittest.IsolatedAsyncioTestCase):
              patch("meowpod_windows.prepare_art", return_value=correct):
             await self.source.poll(results.append)
         self.assertEqual(results[-1].art, correct)
+
+    async def test_dormant_app_does_not_replace_browser_between_songs(self):
+        self.source.art_identity = media(source="Comet.browser").identity
+        self.session.get_playback_info.return_value.playback_status = 5
+        self.source.manager.get_sessions.return_value = [self.session]
+        publish = Mock()
+        self.assertFalse(await self.source.poll(publish))
+        self.session.try_get_media_properties_async.assert_not_called()
+        publish.assert_not_called()
+        self.session.get_playback_info.return_value.playback_status = 4
+        self.props.thumbnail = None
+        self.assertTrue(await self.source.poll(publish))
+        self.assertEqual(publish.call_args.args[0].source, "Spotify.exe")
+
+    async def test_still_playing_browser_is_retained_behind_paused_spotify(self):
+        self.source.art_identity = media(source="Comet.browser").identity
+        self.session.get_playback_info.return_value.playback_status = 5
+        browser = Mock(source_app_user_model_id="Comet.browser")
+        browser.get_playback_info.return_value.playback_status = 4
+        self.source.manager.get_sessions.return_value = [self.session, browser]
+        self.assertIs(self.source.select(), browser)
+        self.source.source_filter = "spotify"
+        self.assertIs(self.source.select(), self.session)
+
+    async def test_initial_paused_and_same_app_pause_are_preserved(self):
+        self.session.get_playback_info.return_value.playback_status = 5
+        self.props.thumbnail = None
+        results = []
+        self.assertTrue(await self.source.poll(results.append))
+        self.assertTrue(await self.source.poll(results.append))
+        self.assertEqual([m.playing for m in results], [False, False])
 
     async def test_no_session(self):
         self.source.manager.get_current_session.return_value = None

@@ -72,6 +72,30 @@ class ProtocolTests(unittest.TestCase):
             block=rice.encode(start,size,limit=4096)
             self.assertEqual(decode_rice(block,data[:start],size),data[start:start+size])
             with self.assertRaises(ValueError):decode_rice(block[:-1],data[:start],size)
+    def test_rice_fit_is_maximal_and_byte_exact(self):
+        rng = random.Random(43)
+        data = bytes(2560) + rng.randbytes(48640)
+        rice = RiceImage(data)
+        for start in (0, 1920, 2560, 2750, 40960, 51168):
+            with self.subTest(start=start):
+                count = rice.fit_count(start)
+                self.assertGreater(count, 0)
+                self.assertEqual(count % 32, 0)
+                self.assertLessEqual(count, 2560)
+                encoded = rice.encode(start, count)
+                self.assertLessEqual(len(encoded), 510)
+                self.assertEqual(decode_rice(encoded, data[:start], count), data[start:start+count])
+                if count < 2560 and start + count + 32 <= len(data):
+                    self.assertIsNone(rice.encode(start, count + 32))
+        self.assertEqual(rice.fit_count(len(data)), 0)
+        self.assertEqual(rice.fit_count(0, limit=2), 0)
+
+    def test_noisy_cover_keeps_raw_plan(self):
+        data = random.Random(404).randbytes(51200)
+        ident = zlib.crc32(data)
+        self.assertEqual(list(artwork_packets(ident, data, True, True)),
+                         list(artwork_packets(ident, data, False, False)))
+
     def test_rice_plan(self):
         rng=random.Random(7)
         data=struct.pack("<25600H",*((((i//160)%32)<<11)|(((i%160)//3%64)<<5)|rng.randrange(4) for i in range(25600)))
@@ -137,3 +161,4 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(link.upload.call_count,1)
         self.assertTrue(session.claimed)
 if __name__=="__main__":unittest.main()
+

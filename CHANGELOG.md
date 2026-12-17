@@ -9,7 +9,9 @@
 - Initial V0.7 firmware unchanged. Post-validation stabilization: coalesce split metadata/timeline changes, delay suspect previous thumbnails, cache eight converted covers on the host, and use browser theme overrides only for unidentified sources.
 - Update duration/metadata during same-cover transfers instead of restarting; tighten ACK timeouts inside the host lease, retry one missing heartbeat ACK, and gradually restore the negotiated artwork window after clean transfers.
 - Synchronize playback every four seconds; paused tracks use keepalives instead of redundant full state packets.
-- Firmware: union traversed dirty bounds after cat frame skips, preserving source timing and existing buffers. No artwork resolution, GIF asset, wave, UI or wire-format changes. Final Windows/Wokwi revalidation pending; BLE, Unicode and custom image upload remain future milestones.
+- Firmware: union traversed dirty bounds after cat frame skips, preserving source timing and existing buffers. No artwork resolution, GIF asset, wave, UI or wire-format changes. The Windows/Wokwi follow-up passed all 12 manual checks.
+- Keep the negotiated window after fully verified late batches, resume partial data safely and log ART_METRICS. Cache eight encoded covers and pack more pixels into lossless Rice frames on the host.
+- Ignore dormant players between songs in automatic source selection. Live transfer timing after this host update still needs verification.
 
 ## V0.6.5 — Read-only display and animation customization (validated simulation baseline)
 - Independent display view and playback state; Cat is default, Music stays selected through pause, track changes and disconnect.

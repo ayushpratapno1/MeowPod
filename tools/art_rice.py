@@ -1,5 +1,6 @@
 """Lossless RGB565 spatial predictor + Rice coding, matching MeowArtRice.h."""
-from collections import Counter
+from array import array
+from itertools import accumulate, islice
 import struct
 
 def predict(l,u,ul,mode):
@@ -9,6 +10,12 @@ def predict(l,u,ul,mode):
 
 SHIFTS=(11,5,0)
 MASKS=(31,63,31)
+
+# Exact Rice quotient costs at 16-pixel boundaries. Computing sums in
+# advance lets the planner search packet lengths without encoding each one.
+STEP = 16
+QUOTIENT = tuple(bytes(z >> k for z in range(256)) for k in range(6))
+
 
 class RiceImage:
     def __init__(self,raw):
@@ -27,20 +34,58 @@ class RiceImage:
                     if d>mask//2:d-=mask+1
                     planes[c].append(-2*d-1 if d<0 else 2*d)
             self.planes.append(planes)
+        self.prefix = None
+
+    def _parameters(self, a, b):
+        best = None
+        aligned = a % STEP == b % STEP == 0
+        if aligned and self.prefix is None:
+            # Each table starts at zero and stores one cumulative sum per STEP.
+            self.prefix = [
+                [[array("I", islice(accumulate(plane.translate(table), initial=0), 0, None, STEP))
+                  for table in QUOTIENT] for plane in planes] for planes in self.planes
+            ]
+        size = b - a
+        for mode, planes in enumerate(self.planes):
+            ks = []
+            cost = 0
+            for c, plane in enumerate(planes):
+                if aligned:
+                    totals = self.prefix[mode][c]
+                    costs = [t[b // STEP] - t[a // STEP] + size * (k + 1)
+                             for k, t in enumerate(totals)]
+                else:
+                    segment = plane[a:b]
+                    costs = [sum(segment.translate(t)) + size * (k + 1)
+                             for k, t in enumerate(QUOTIENT)]
+                bits = min(costs)
+                ks.append(costs.index(bits))
+                cost += bits
+            encoded = 2 + (cost + 7) // 8
+            if best is None or encoded < best[0]:
+                best = (encoded, mode, ks)
+        return best
+
+    def fit_count(self, offset, limit=510):
+        """Largest aligned lossless block fitting one firmware packet."""
+        if offset < 0 or offset % 2 or offset >= len(self.planes[0][0]) * 2:
+            return 0
+        start = offset // 2
+        hi = min(1280, len(self.planes[0][0]) - start) // STEP
+        lo = 0
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if self._parameters(start, start + mid * STEP)[0] <= limit:
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo * STEP * 2
+
     def encode(self,offset,count,limit=510):
-        if offset%2 or count%2 or count<=0:return None
+        if offset<0 or offset%2 or count%2 or count<=0:return None
         a=offset//2;b=a+count//2
-        best=None
-        for mode,planes in enumerate(self.planes):
-            if b>len(planes[0]):return None
-            ks=[];cost=0
-            for plane in planes:
-                hist=Counter(plane[a:b])
-                bits,k=min((sum(n*((z>>k)+1+k) for z,n in hist.items()),k) for k in range(6))
-                ks.append(k);cost+=bits
-            size=2+(cost+7)//8
-            if best is None or size<best[0]:best=(size,mode,ks)
-        size,mode,ks=best
+        if b>len(self.planes[0][0]):return None
+        size,mode,ks=self._parameters(a,b)
         if size>limit:return None
         out=bytearray((mode|(ks[0]<<2)|(ks[1]<<5),ks[2]))
         acc=used=0
@@ -83,3 +128,4 @@ def decode_rice(encoded,prefix,count):
         words.append(v)
     if total-bit>7 or any(get() for _ in range(total-bit)):raise ValueError("Rice padding")
     return struct.pack("<"+"H"*(count//2),*words[-count//2:])
+

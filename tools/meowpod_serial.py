@@ -8,13 +8,17 @@ import time
 import unicodedata
 import zlib
 from enum import IntEnum
+from functools import lru_cache
 from pathlib import Path
 from asset_codec import pack, unpack
 from art_rice import RiceImage
 
 MAX_DURATION = 86_400_000
 ART_SIZE = 51_200
-ART_ACK_TIMEOUT = 8  # Leave room for ART_STATUS recovery inside the 15s firmware lease.
+# Probe a slow artwork window early. Keep the combined wait within the
+# original 13s budget, below the device's 15s host lease.
+ART_ACK_TIMEOUT = 4
+ART_STATUS_TIMEOUT = 9
 SERVICES = {"spotify": 0, "youtube": 1, "apple": 2, "other": 3}
 
 class Cmd(IntEnum):
@@ -98,10 +102,35 @@ def artwork_packets(art_id,raw,packed=True,rice=False):
     base=plan()
     # A complete 20-packet plan already uses the maximum decoded block size.
     if rice and packed and len(base)>20:
-        alternative=plan(RiceImage(raw))
-        score=lambda p:(sum(len(payload)+12 for _,payload in p),len(p))
-        if score(alternative)<score(base):base=alternative
+        predictor = RiceImage(raw)
+        alternative = plan(predictor)
+        def score(packets):
+            return sum(len(payload) + 12 for _, payload in packets), len(packets)
+        if score(alternative) < score(base):
+            base = alternative
+        # On photographic covers the fixed block sizes leave many packets
+        # underfilled. Compare a denser plan without sacrificing the original.
+        dense = []
+        offset = 0
+        while offset < len(raw) and len(dense) < len(base):
+            count = predictor.fit_count(offset)
+            if count < min(512, len(raw)-offset):
+                block = raw[offset:offset+512]
+                dense.append((Cmd.ART_CHUNK, struct.pack("<II", art_id, offset) + block))
+                offset += len(block)
+            else:
+                encoded = predictor.encode(offset, count)
+                dense.append((Cmd.ART_RICE, struct.pack("<IIH", art_id, offset, count) + encoded))
+                offset += count
+        if offset == len(raw) and score(dense) < score(base):
+            base = dense
     yield from base
+
+@lru_cache(maxsize=8)
+def artwork_plan(art_id, raw, packed, rice):
+    """Reuse immutable lossless packet plans, keyed by exact pixels and link codecs."""
+    return tuple(artwork_packets(art_id, raw, packed, rice))
+
 
 class ProtocolError(RuntimeError): pass
 
@@ -226,45 +255,94 @@ class Link:
             return [replies[seq] for seq in order]
     def request(self,cmd,payload=b"",timeout=12):
         return self.exchange([(cmd,payload)],timeout)[0]
-    def upload(self,art_id,raw,allow_resume=True,checkpoint=None):
-        if len(raw)!=ART_SIZE or zlib.crc32(raw)!=art_id:
+    def upload(self, art_id, raw, allow_resume=True, checkpoint=None):
+        raw = bytes(raw)
+        if len(raw) != ART_SIZE or zlib.crc32(raw) != art_id:
             raise ValueError("art size/CRC mismatch")
         with self.lock:
-            self.last_upload_recovered=False
-            # Plan before ART_BEGIN so CPU-side encoding does not consume
-            # the active artwork transfer's inactivity allowance.
-            commands=list(artwork_packets(art_id,raw,self.packed,self.rice))
-            if checkpoint:checkpoint()
-            if self.request(Cmd.ART_BEGIN,struct.pack("<I",art_id))=="CACHED":return False
+            self.last_upload_recovered = False
+            started = time.monotonic()
+            commands = artwork_plan(art_id, raw, self.packed, self.rice)
+            planned = time.monotonic()
+            if checkpoint:
+                checkpoint()
+            payload = struct.pack("<I", art_id)
+            if self.request(Cmd.ART_BEGIN, payload) == "CACHED":
+                return False
+            wire_bytes = sum(len(data) + 12 for _, data in commands)
+            print(f"Artwork transfer: {len(commands)} packets, {wire_bytes:,} framed bytes, "
+                  f"window={self.window}.", flush=True)
+            index = probes = confirmed = sent = 0
+            ack_timeout = ART_ACK_TIMEOUT if allow_resume and self.features & FEATURE_RESUME else 8
+            partial_retry = end_retry = False
+            completed = False
+            # Each confirmed window advances index. Only one partial retry
+            # and one retry of the final command can run without progress.
             try:
-                wire_bytes=sum(len(payload)+12 for _,payload in commands)
-                print(f"Artwork transfer: {len(commands)} packets, {wire_bytes:,} framed bytes, window={self.window}.",flush=True)
-                def send_from(index):
-                    while index<len(commands):
-                        if checkpoint:checkpoint()
-                        count=min(self.window,len(commands)-index)
-                        self.exchange(commands[index:index+count],timeout=ART_ACK_TIMEOUT)
-                        index+=count
-                    if checkpoint:checkpoint()
-                    self.request(Cmd.ART_END,struct.pack("<I",art_id),timeout=ART_ACK_TIMEOUT)
-                try:send_from(0)
-                except (TimeoutError,ProtocolError) as exc:
-                    if not allow_resume or not self.features&FEATURE_RESUME:raise
-                    self.last_upload_recovered=True
-                    reply=self.request(Cmd.ART_STATUS,struct.pack("<I",art_id),timeout=5)
-                    index=resume_index(reply,raw,commands)
-                    if reply=="CACHED":
-                        print("Artwork already verified; final ACK recovered.",flush=True)
-                        return True
-                    accepted=struct.unpack_from("<I",commands[index][1],4)[0] if index<len(commands) else len(raw)
-                    self.window=1
-                    message=f"Artwork interrupted: {exc}. Resuming at {accepted:,}/{len(raw):,} decoded bytes (packet {index+1}/{len(commands)+1}, window=1)."
-                    print(message,flush=True);self.diagnostic(message)
-                    send_from(index)
+                while True:
+                    # Keep state updates outside the artwork recovery handler.
+                    # A failed STATE must not be interpreted as a lost chunk.
+                    if checkpoint:
+                        checkpoint()
+                    final = index == len(commands)
+                    end = min(index + self.window, len(commands))
+                    try:
+                        if final:
+                            self.request(Cmd.ART_END, payload, timeout=ack_timeout)
+                            break
+                        batch = commands[index:end]
+                        sent += sum(len(data) + 12 for _, data in batch)
+                        self.exchange(batch, timeout=ack_timeout)
+                        index = end
+                        continue
+                    except (TimeoutError, ProtocolError) as exc:
+                        if not allow_resume or not self.features & FEATURE_RESUME:
+                            raise
+                        probes += 1
+                        self.last_upload_recovered = True
+                        status = self.request(Cmd.ART_STATUS, payload, timeout=ART_STATUS_TIMEOUT)
+                        if status == "CACHED":
+                            if not final:
+                                raise ProtocolError("Unexpected cached artwork during chunk transfer") from exc
+                            print("Artwork already verified; final ACK recovered.", flush=True)
+                            break
+                        # An offset is meaningful only after checking the prefix CRC,
+                        # exact packet boundary and the range just submitted.
+                        accepted = resume_index(status, raw, commands)
+                        if not index <= accepted <= end:
+                            raise ProtocolError("Artwork offset outside submitted window") from exc
+                        if final:
+                            if end_retry:
+                                raise
+                            end_retry = True
+                            message = "All artwork bytes verified. Retrying ART_END only."
+                        elif accepted == end and isinstance(exc, TimeoutError):
+                            confirmed += 1
+                            message = (f"Artwork ACK delayed: device verified packets through "
+                                       f"{accepted}/{len(commands)}. Keeping window={self.window}.")
+                        else:
+                            if partial_retry:
+                                raise
+                            partial_retry = True
+                            self.window = 1
+                            message = (f"Artwork interrupted: {exc}. Resuming at "
+                                       f"{int(status.split()[1]):,}/{len(raw):,} decoded bytes "
+                                       f"(packet {accepted + 1}/{len(commands) + 1}, window=1).")
+                        print(message, flush=True)
+                        self.diagnostic(message)
+                        index = accepted
+                completed = True
             except Exception:
-                try:self.request(Cmd.ART_ABORT,timeout=3)
-                except Exception:pass
+                try:
+                    self.request(Cmd.ART_ABORT, timeout=3)
+                except (OSError, ProtocolError):
+                    pass
                 raise
+            finally:
+                self.diagnostic(f"ART_METRICS id={art_id} completed={int(completed)} plan_ms={1000*(planned-started):.1f} "
+                                f"transfer_ms={1000*(time.monotonic()-planned):.1f} "
+                                f"planned_bytes={wire_bytes} submitted_bytes={sent} probes={probes} "
+                                f"confirmed_windows={confirmed} end_window={self.window}")
             return True
 
 class Session:
