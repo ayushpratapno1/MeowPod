@@ -63,6 +63,30 @@ int main(){
    assert(scaledEdge(s,src,dst)<=x&&x<scaledEdge(s+1,src,dst));
   }
  }
+ // Dirty bounds union: including empty frames and loop wrap.
+ const uint8_t bounds[]={2,2,4,4, 6,1,8,3, 0,0,0,0, 4,6,10,8};
+ auto dr=spriteDirtyBounds(12,12,bounds,4,UINT32_MAX,0);
+ assert(dr.x0==0&&dr.y0==0&&dr.x1==12&&dr.y1==12);
+ dr=spriteDirtyBounds(12,12,bounds,4,0,1);
+ assert(dr.x0==6&&dr.y0==1&&dr.x1==8&&dr.y1==3);
+ dr=spriteDirtyBounds(12,12,bounds,4,0,3);
+ assert(dr.x0==4&&dr.y0==1&&dr.x1==10&&dr.y1==8);
+ dr=spriteDirtyBounds(12,12,bounds,4,3,5);
+ assert(dr.x0==2&&dr.y0==1&&dr.x1==8&&dr.y1==4);
+ dr=spriteDirtyBounds(12,12,bounds,4,1,2);
+ assert(dr.x0==dr.x1&&dr.y0==dr.y1);
+ dr=spriteDirtyBounds(12,12,bounds,4,3,7);
+ assert(dr.x0==0&&dr.y0==0&&dr.x1==12&&dr.y1==12);
+ dr=spriteDirtyBounds(12,12,bounds,4,UINT32_MAX-1,0);
+ assert(dr.x1==12&&dr.y1==12);
+ // Exhaustively compare synthetic frame differences against the union.
+ const uint8_t pixels[4][4]={{0,1,0,0},{0,1,1,0},{0,1,1,0},{1,0,1,0}};
+ const uint8_t oneRowBounds[]={0,0,3,1, 2,0,3,1, 0,0,0,0, 0,0,2,1};
+ for(uint32_t start=0;start<8;start++)for(uint32_t end=start+1;end<start+8;end++){
+  auto region=spriteDirtyBounds(4,1,oneRowBounds,4,start,end);
+  for(int x=0;x<4;x++)if(pixels[start%4][x]!=pixels[end%4][x])
+   assert(x>=region.x0&&x<region.x1&&region.y0==0&&region.y1==1);
+ }
  // Progress geometry and frame pacing, independent of Arduino/SPI.
  namespace pb=meow::ProgressBar;
  assert(pb::head(0,1000)==pb::Left);
@@ -125,3 +149,4 @@ int main(){
  assert(paused.x0==paused.x1);
  puts("Display mode, playback clock, sprite scaling and progress bar tests passed");
 }
+

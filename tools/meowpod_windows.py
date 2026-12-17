@@ -1,8 +1,10 @@
 """MeowPod V0.7: read-only Windows now-playing companion (GSMTC)."""
 import argparse
 import asyncio
+from collections import OrderedDict
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
+import hashlib
 import io
 import json
 import math
@@ -23,9 +25,15 @@ from meowpod_serial import (
 
 POLL_SECONDS = 0.5
 STATE_SECONDS = 5
-HEARTBEAT_SECONDS = 2
+HEARTBEAT_SECONDS = 4
+STATE_SYNC_SECONDS = HEARTBEAT_SECONDS
 DRIFT_MS = 1200
 ART_REFRESH_SECONDS = 10
+TRANSITION_CONFIRM_SECONDS = 0.4
+TRANSITION_MAX_SECONDS = 1.5
+ART_SETTLE_SECONDS = 1.0
+ART_CACHE_ENTRIES = 8
+PING_TIMEOUT = 4
 MAX_THUMBNAIL = 8 * 1024 * 1024
 FALLBACK_ART = (0, rgb565(65, 70, 90), b"")
 
@@ -97,6 +105,51 @@ class Media:
         return replace(self, playing=False, position=self.current(now), anchor=now)
 
 
+class MediaGate:
+    """Coalesce independently updated Windows metadata/timeline fields."""
+    def __init__(self):
+        self.accepted = None
+        self.pending = None
+        self.pending_since = 0
+        self.started = None
+
+    def accept(self, media, now):
+        key = (media.identity, media.duration)
+        if self.accepted is None or key == self.accepted:
+            self.accepted = key
+            self.pending = self.started = None
+            return True
+        if self.started is None:
+            self.started = now
+        if self.pending != key:
+            self.pending = key
+            self.pending_since = now
+        if (now - self.pending_since >= TRANSITION_CONFIRM_SECONDS
+                or now - self.started >= TRANSITION_MAX_SECONDS):
+            self.accepted = key
+            self.pending = self.started = None
+            return True
+        return False
+
+
+class ThumbnailCache:
+    """Bound host memory; identical thumbnail bytes need no RGB565 re-encode."""
+    def __init__(self, limit=ART_CACHE_ENTRIES):
+        self.limit = limit
+        self.entries = OrderedDict()
+
+    def convert(self, raw):
+        digest = hashlib.sha256(raw).digest()
+        if digest in self.entries:
+            self.entries.move_to_end(digest)
+            return self.entries[digest]
+        art = prepare_art(io.BytesIO(raw))
+        self.entries[digest] = art
+        while len(self.entries) > self.limit:
+            self.entries.popitem(last=False)
+        return art
+
+
 class Latest:
     """One immutable snapshot, not a queue of stale track updates."""
     def __init__(self):
@@ -135,7 +188,7 @@ async def thumbnail_bytes(reference):
 
 class WindowsSource:
     """All WinRT objects stay on the async polling thread."""
-    def __init__(self, override="auto", source_filter=None):
+    def __init__(self, override="auto", source_filter=None, clock=time.monotonic):
         from winrt.windows.media.control import (
             GlobalSystemMediaTransportControlsSessionManager,
             GlobalSystemMediaTransportControlsSessionPlaybackStatus,
@@ -143,11 +196,16 @@ class WindowsSource:
         self.manager_type = GlobalSystemMediaTransportControlsSessionManager
         self.playing_status = GlobalSystemMediaTransportControlsSessionPlaybackStatus.PLAYING
         self.manager = None
+        self.clock = clock
         self.override = override
         self.source_filter = source_filter.casefold() if source_filter else None
         self.art_identity = None
         self.art = FALLBACK_ART
         self.art_due = 0
+        self.gate = MediaGate()
+        self.thumbnails = ThumbnailCache()
+        self.previous_art = None
+        self.art_candidate = None
 
     def select(self):
         current = self.manager.get_current_session()
@@ -172,10 +230,12 @@ class WindowsSource:
             rate = 1.0
         duration, position = timeline_values(session.get_timeline_properties(), playing, rate)
         source = session.source_app_user_model_id
-        service = service_for(source) if self.override == "auto" else SERVICES[self.override]
+        service = service_for(source)
+        if service == SERVICES["other"] and self.override != "auto":
+            service = SERVICES[self.override]
         return Media(source, props.title or "Unknown track", props.artist or "",
                      props.album_title or "", props.track_number, service,
-                     duration, position, playing, time.monotonic(), rate)
+                     duration, position, playing, self.clock(), rate)
 
     async def poll(self, publish):
         if self.manager is None:
@@ -187,33 +247,52 @@ class WindowsSource:
         if props is None or not (props.title or props.artist):
             return False
         media = self.snapshot(session, props)
+        now = self.clock()
+        if not self.gate.accept(media, now):
+            return True  # A transient duration/title combination is not a new track.
         if self.art_identity != media.identity:
+            self.previous_art = (self.art_identity, self.art[0])
+            previous_identity = self.art_identity
             self.art_identity = media.identity
             self.art = FALLBACK_ART
-            self.art_due = 0
-        # Deliver metadata immediately; artwork reading never blocks the serial worker.
+            self.art_candidate = None
+            # A provider may briefly return the previous song's thumbnail.
+            # Let same-app song changes settle; a new source is independent.
+            self.art_due = now + (ART_SETTLE_SECONDS if previous_identity
+                                  and previous_identity[0] == media.source else 0)
         publish(replace(media, art=self.art))
-        now = time.monotonic()
         if now >= self.art_due:
             self.art_due = now + (ART_REFRESH_SECONDS if self.art[0] else 2)
             if props.thumbnail is not None:
                 try:
                     raw = await asyncio.wait_for(thumbnail_bytes(props.thumbnail), 3)
-                    art = await asyncio.to_thread(prepare_art, io.BytesIO(raw))
+                    art = await asyncio.to_thread(self.thumbnails.convert, raw)
                 except (OSError, ValueError, RuntimeError, TimeoutError, Image.DecompressionBombError) as exc:
                     print(f"Artwork unavailable: {exc}", flush=True)
                 else:
-                    # A song or playback state may have changed during thumbnail
-                    # decoding. Re-read the current session before publishing art.
                     current = self.select()
                     if current is not None:
                         fresh_props = await asyncio.wait_for(current.try_get_media_properties_async(), 3)
                         if fresh_props is not None:
                             fresh = self.snapshot(current, fresh_props)
-                            if fresh.identity == media.identity:
-                                self.art = art
-                                self.art_due = time.monotonic() + ART_REFRESH_SECONDS
-                                publish(replace(fresh, art=art))
+                            if fresh.identity != media.identity or not self.gate.accept(fresh, self.clock()):
+                                self.art_due = 0
+                                return True
+                            # If a different song in the same app briefly exposes
+                            # its predecessor's cover, confirm it on a later poll.
+                            # Sharing an explicit album is legitimate and needs no delay.
+                            previous, previous_id = self.previous_art or (None, 0)
+                            different_album = previous and (not fresh.album or previous[3] != fresh.album)
+                            suspect = (not self.art[0] and previous and previous[0] == fresh.source
+                                       and different_album and art[0] == previous_id)
+                            if suspect and self.art_candidate != art[0]:
+                                self.art_candidate = art[0]
+                                self.art_due = self.clock() + ART_SETTLE_SECONDS
+                                return True
+                            self.art_candidate = None
+                            self.art = art
+                            self.art_due = self.clock() + ART_REFRESH_SECONDS
+                            publish(replace(fresh, art=art))
         return True
 
 
@@ -233,6 +312,7 @@ class Mirror:
         self.sent_playing = False
         self.sent_at = 0
         self.last_io = clock()
+        self.window_ceiling = link.window
 
     def record(self, position, playing, now):
         self.sent_position = position
@@ -246,53 +326,76 @@ class Mirror:
             max(0, now - self.sent_at) * 1000 if self.sent_playing else 0
         ), media.duration)
         if (media.playing != self.sent_playing or abs(position - predicted) >= DRIFT_MS
-                or now - self.sent_at >= STATE_SECONDS):
+                or (media.playing and now - self.sent_at >= STATE_SYNC_SECONDS)):
             self.link.request(Cmd.STATE, struct.pack("<IIB", media.track_id, position, int(media.playing)))
             self.record(position, media.playing, now)
 
-    def checkpoint(self, key):
+    def send_track(self, media):
+        art_id, color, _ = media.art
+        now = self.clock()
+        position = media.current(now)
+        reply = self.link.request(Cmd.TRACK, track_payload(
+            media.track_id, art_id, media.duration, position, color,
+            media.service, media.playing, media.title, media.artist))
+        self.sent_key = media.key
+        self.record(position, media.playing, now)
+        return reply
+
+    def checkpoint(self, art_id):
         if self.stop.is_set():
             raise Superseded()
         media = self.latest.get()
-        if media is None or media.key != key:
+        if media is None or media.art[0] != art_id:
             raise Superseded()
-        self.state(media, self.clock())
+        # TRACK with the same requested art ID preserves the firmware's
+        # receiving transaction. Duration corrections and same-album
+        # song changes should not throw away already verified pixels.
+        if media.key != self.sent_key:
+            self.send_track(media)
+        else:
+            self.state(media, self.clock())
         self.link.events.clear()
+
+    def ping(self):
+        try:
+            self.link.request(Cmd.PING, timeout=PING_TIMEOUT)
+        except TimeoutError:
+            # PING is idempotent. Retry before HELLO clears a valid track,
+            # staying comfortably inside the 15-second firmware lease.
+            print("Heartbeat ACK missing; retrying once.", flush=True)
+            self.link.request(Cmd.PING, timeout=PING_TIMEOUT)
+        self.last_io = self.clock()
 
     def pump(self):
         now = self.clock()
         media = self.latest.get()
         if media is not None:
             if media.key != self.sent_key:
-                art_id, color, raw = media.art
-                position = media.current(now)
-                reply = self.link.request(Cmd.TRACK, track_payload(
-                    media.track_id, art_id, media.duration, position, color,
-                    media.service, media.playing, media.title, media.artist))
-                self.sent_key = media.key
-                self.record(position, media.playing, now)
+                art_id, _, raw = media.art
+                reply = self.send_track(media)
                 if art_id and reply != "CACHED":
                     started = self.clock()
                     try:
-                        self.link.upload(art_id, raw, checkpoint=lambda: self.checkpoint(media.key))
+                        self.link.upload(art_id, raw, checkpoint=lambda: self.checkpoint(art_id))
                     except Superseded:
-                        # Link.upload aborts an in-progress transfer before raising.
                         self.sent_key = None
                         print("Artwork superseded; syncing latest track.", flush=True)
                         return
                     self.last_io = self.clock()
+                    # A recovered transfer falls back to one packet at a time.
+                    # After a later clean transfer, probe back toward the negotiated limit.
+                    if not self.link.last_upload_recovered and self.link.window < self.window_ceiling:
+                        self.link.window = min(self.window_ceiling, 2 * self.link.window)
                     print(f"Artwork ready ({self.clock() - started:.1f}s).", flush=True)
                 elif art_id:
                     print("Artwork cache hit.", flush=True)
-                # Refresh state after a possibly long upload.
                 current = self.latest.get()
                 if current is not None and current.key == self.sent_key:
                     self.state(current, self.clock())
             else:
                 self.state(media, now)
         if self.clock() - self.last_io >= HEARTBEAT_SECONDS:
-            self.link.request(Cmd.PING)
-            self.last_io = self.clock()
+            self.ping()
         self.link.events.clear()
 
 

@@ -69,6 +69,7 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual(batches[0],self.commands[:4])
         self.assertEqual([p for b in batches[1:] for p in b],self.commands[2:])
         self.assertEqual(link.window,1)
+        self.assertTrue(link.last_upload_recovered)
         link.close()
 
     @patch("serial.serial_for_url")
@@ -78,6 +79,7 @@ class ResumeTests(unittest.TestCase):
             self.assertTrue(link.upload(self.ident,self.raw))
         self.assertEqual([c.args[0] for c in request.call_args_list],[Cmd.ART_BEGIN,Cmd.ART_END,Cmd.ART_STATUS])
         self.assertEqual(exchange.call_count,25)
+        self.assertTrue(link.last_upload_recovered)
         link.close()
 
     @patch("serial.serial_for_url")
@@ -102,3 +104,4 @@ class ResumeTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+

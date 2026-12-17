@@ -5,8 +5,11 @@
 - Convert real thumbnails into the existing 160 × 160 RGB565 artwork format; metadata first, CRC-verified cache and safe resume reused.
 - Poll Windows independently of serial I/O; coalesce updates, synchronize playback during acknowledged artwork windows and cancel superseded covers.
 - Reconnect with bounded backoff, restore the latest song and position, and keep the selected display mode under V0.6.5 firmware semantics.
-- Add monitor-only diagnostics, optional source/theme overrides, Windows dependency installation and regression tests. Windows + Wokwi acceptance tests pending.
-- No firmware, GIF, progress-wave, UI, protocol wire-format or MCU memory changes. BLE, Unicode rendering and custom image upload remain future milestones.
+- Add monitor-only diagnostics, optional source/theme overrides, Windows dependency installation and regression tests. Initial Windows + Wokwi acceptance tests passed (12/12; eight CI jobs, 47 Python tests).
+- Initial V0.7 firmware unchanged. Post-validation stabilization: coalesce split metadata/timeline changes, delay suspect previous thumbnails, cache eight converted covers on the host, and use browser theme overrides only for unidentified sources.
+- Update duration/metadata during same-cover transfers instead of restarting; tighten ACK timeouts inside the host lease, retry one missing heartbeat ACK, and gradually restore the negotiated artwork window after clean transfers.
+- Synchronize playback every four seconds; paused tracks use keepalives instead of redundant full state packets.
+- Firmware: union traversed dirty bounds after cat frame skips, preserving source timing and existing buffers. No artwork resolution, GIF asset, wave, UI or wire-format changes. Final Windows/Wokwi revalidation pending; BLE, Unicode and custom image upload remain future milestones.
 
 ## V0.6.5 — Read-only display and animation customization (validated simulation baseline)
 - Independent display view and playback state; Cat is default, Music stays selected through pause, track changes and disconnect.

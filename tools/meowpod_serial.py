@@ -14,6 +14,7 @@ from art_rice import RiceImage
 
 MAX_DURATION = 86_400_000
 ART_SIZE = 51_200
+ART_ACK_TIMEOUT = 8  # Leave room for ART_STATUS recovery inside the 15s firmware lease.
 SERVICES = {"spotify": 0, "youtube": 1, "apple": 2, "other": 3}
 
 class Cmd(IntEnum):
@@ -150,6 +151,7 @@ class Link:
         self.log_file=log_file
         self.features=0;self.window_limit=4
         self.drop_art_packet=0;self.art_packet_number=0
+        self.last_upload_recovered=False
     def diagnostic(self,line):
         if self.verbose and self.log_file is not None:
             print(line,file=self.log_file,flush=True)
@@ -228,6 +230,7 @@ class Link:
         if len(raw)!=ART_SIZE or zlib.crc32(raw)!=art_id:
             raise ValueError("art size/CRC mismatch")
         with self.lock:
+            self.last_upload_recovered=False
             # Plan before ART_BEGIN so CPU-side encoding does not consume
             # the active artwork transfer's inactivity allowance.
             commands=list(artwork_packets(art_id,raw,self.packed,self.rice))
@@ -240,13 +243,14 @@ class Link:
                     while index<len(commands):
                         if checkpoint:checkpoint()
                         count=min(self.window,len(commands)-index)
-                        self.exchange(commands[index:index+count],timeout=20)
+                        self.exchange(commands[index:index+count],timeout=ART_ACK_TIMEOUT)
                         index+=count
                     if checkpoint:checkpoint()
-                    self.request(Cmd.ART_END,struct.pack("<I",art_id))
+                    self.request(Cmd.ART_END,struct.pack("<I",art_id),timeout=ART_ACK_TIMEOUT)
                 try:send_from(0)
                 except (TimeoutError,ProtocolError) as exc:
                     if not allow_resume or not self.features&FEATURE_RESUME:raise
+                    self.last_upload_recovered=True
                     reply=self.request(Cmd.ART_STATUS,struct.pack("<I",art_id),timeout=5)
                     index=resume_index(reply,raw,commands)
                     if reply=="CACHED":

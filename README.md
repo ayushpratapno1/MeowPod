@@ -2,7 +2,7 @@
 
 A tiny cat-themed music companion keychain, built around an ESP32-C3 and a 1.69-inch 240 × 280 ST7789 color display. It mirrors the host's now-playing information as a read-only display; it does not play audio itself.
 
-**Stable firmware baseline:** V0.6.5, validated in Wokwi and CI. V0.7 adds a Windows media companion on `beta`; Windows/Wokwi integration testing is pending.
+**Stable firmware baseline:** V0.6.5, validated in Wokwi and CI. V0.7 on `beta` passed its initial Windows/Wokwi regression. A stability/optimization pass is awaiting final revalidation.
 
 [![MeowPod CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml/badge.svg?branch=beta)](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml)
 
@@ -45,7 +45,7 @@ python -m pip install -r tools/requirements-v0.7-windows.txt
 python tools/meowpod_windows.py --monitor
 ```
 
-The monitor reads the Windows media session without connecting to a device. Stop it with Ctrl+C. Start Wokwi (V0.6.5 firmware works unchanged), close the manual serial client, and run:
+The monitor reads the Windows media session without connecting to a device. Stop it with Ctrl+C. Rebuild `color_sim` for the V0.7 optimized cat renderer, start Wokwi (V0.6.5 is still protocol-compatible), close the manual serial client, and run:
 
 ```sh
 python tools/meowpod_windows.py --verbose

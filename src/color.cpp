@@ -49,7 +49,7 @@ void setup(){
  cancelArt(); // Restore original CRC seed without embedding the 50 KiB cache in flash.
  if(!musicBuffersReady())Serial.println("WARN: rendering buffer allocation failed");
  app.entered=app.lastClock=millis();render();
- Serial.printf("MeowPod V0.6.5 | SPI=%u MHz | free heap=%u bytes\r\n",(unsigned)(SPI_HZ/1000000),(unsigned)ESP.getFreeHeap());
+ Serial.printf("MeowPod V0.7 | SPI=%u MHz | free heap=%u bytes\r\n",(unsigned)(SPI_HZ/1000000),(unsigned)ESP.getFreeHeap());
  perf.lastStats=app.lastClock=millis();
 }
 void loop(){

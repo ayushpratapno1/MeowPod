@@ -13,11 +13,10 @@ uint32_t spriteEnds[95];
 uint32_t spriteEpoch=0,spriteLoopMs=0,lastOrdinal=UINT32_MAX;
 bool spriteFault=false;
 }
-// Precomputed dirty bounds are valid only for the immediately preceding source frame.
-bool drawSprite(const MeowSprites::Sprite& sp,uint16_t frame,bool sequential){
+// Union traversed dirty regions rather than pushing the full sprite after a skip.
+bool drawSprite(const MeowSprites::Sprite& sp,uint16_t frame,uint32_t ordinal){
  uint32_t started=micros(),transferUs=0;
- Rect r={0,0,sp.w,sp.h};
- if(sequential){const uint8_t* b=sp.bounds+frame*4;r={b[0],b[1],b[2],b[3]};}
+ const auto r=spriteDirtyBounds(sp.w,sp.h,sp.bounds,sp.count,lastOrdinal,ordinal);
  auto& st=perf.cats[app.cat];
  if(r.x0==r.x1||r.y0==r.y1){st.frames++;perf.frames++;return true;}
  const int pitch=sp.w*sp.bits/8;
@@ -74,9 +73,8 @@ void spriteTick(uint32_t now){
  while(low<high){uint16_t mid=(low+high)/2;if(phase<spriteEnds[mid])high=mid;else low=mid+1;}
  uint16_t frame=low;uint32_t ordinal=(elapsed/spriteLoopMs)*sp.count+frame;
  if(ordinal==lastOrdinal)return;
- bool sequential=lastOrdinal!=UINT32_MAX&&ordinal==lastOrdinal+1;
  if(lastOrdinal!=UINT32_MAX&&ordinal>lastOrdinal+1)perf.cats[app.cat].skips+=ordinal-lastOrdinal-1;
- if(drawSprite(sp,frame,sequential))lastOrdinal=ordinal;else spriteFault=true;
+ if(drawSprite(sp,frame,ordinal))lastOrdinal=ordinal;else spriteFault=true;
 }
 void idle(){
  background(rgb(31,26,53));textAt(14,12,"MEOWPOD",rgb(195,178,245),2);

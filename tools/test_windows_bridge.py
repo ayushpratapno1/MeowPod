@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import io
 import struct
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -12,7 +13,7 @@ import zlib
 from PIL import Image
 from meowpod_serial import Cmd, FEATURE_RESUME, Link, prepare_art
 from meowpod_windows import (
-    FALLBACK_ART, Latest, Media, Mirror, Superseded, WindowsSource,
+    FALLBACK_ART, Latest, Media, MediaGate, Mirror, Superseded, ThumbnailCache, WindowsSource,
     serial_worker, service_for, timeline_values,
 )
 
@@ -34,6 +35,8 @@ class BridgeTests(unittest.TestCase):
         self.stop = threading.Event()
         self.link = Mock()
         self.link.events = []
+        self.link.window = 4
+        self.link.last_upload_recovered = False
         self.link.request.return_value = "TRACK"
         self.mirror = Mirror(self.link, self.latest, self.stop, clock=lambda: self.now)
 
@@ -61,6 +64,101 @@ class BridgeTests(unittest.TestCase):
         tl.end_time = tl.start_time
         self.assertEqual(timeline_values(tl, False, now=now), (0, 10000))
 
+    def test_transition_gate_drops_split_metadata_timeline(self):
+        gate = MediaGate()
+        self.assertTrue(gate.accept(media(), 10))
+        self.assertFalse(gate.accept(media(duration=260000, position=0), 11))
+        new = media(title="Next song", duration=260000, position=0)
+        self.assertFalse(gate.accept(new, 11.5))
+        self.assertTrue(gate.accept(new, 12))
+        self.assertTrue(gate.accept(replace(new, playing=False), 12.1))
+        self.assertTrue(gate.accept(replace(new, position=90000), 12.2))
+
+    def test_transition_gate_bounds_wait_when_duration_keeps_changing(self):
+        gate = MediaGate()
+        self.assertTrue(gate.accept(media(), 10))
+        self.assertFalse(gate.accept(media(duration=0), 11))
+        self.assertFalse(gate.accept(media(duration=220000), 11.5))
+        self.assertFalse(gate.accept(media(duration=221000), 12))
+        self.assertTrue(gate.accept(media(duration=222000), 12.5))
+
+    def test_thumbnail_cache_reuses_and_evicts(self):
+        cache = ThumbnailCache(limit=2)
+        with patch("meowpod_windows.prepare_art", return_value=sample_art()) as convert:
+            cache.convert(b"one")
+            cache.convert(b"two")
+            cache.convert(b"one")
+            self.assertEqual(convert.call_count, 2)
+            cache.convert(b"three")
+            cache.convert(b"two")
+            self.assertEqual(convert.call_count, 4)
+            self.assertEqual(len(cache.entries), 2)
+
+    def test_duration_correction_does_not_restart_upload(self):
+        original = media(art=sample_art(), duration=0)
+        self.latest.publish(original)
+        def upload(ident, raw, checkpoint):
+            self.latest.publish(replace(original, duration=200000))
+            checkpoint()
+            return True
+        self.link.upload.side_effect = upload
+        self.mirror.pump()
+        self.assertEqual(self.commands(), [Cmd.TRACK, Cmd.TRACK])
+        self.assertEqual(struct.unpack_from("<III", self.packet()), (original.track_id, sample_art()[0], 200000))
+        self.mirror.pump()
+        self.link.upload.assert_called_once()
+
+    def test_same_cover_new_track_does_not_restart_upload(self):
+        original = media(art=sample_art())
+        next_track = replace(original, title="Next song", position=0)
+        self.latest.publish(original)
+        def upload(ident, raw, checkpoint):
+            self.latest.publish(next_track)
+            checkpoint()
+            return True
+        self.link.upload.side_effect = upload
+        self.mirror.pump()
+        self.assertEqual(self.commands(), [Cmd.TRACK, Cmd.TRACK])
+        self.assertEqual(struct.unpack_from("<II", self.packet()), (next_track.track_id, sample_art()[0]))
+        self.link.upload.assert_called_once()
+
+    def test_missing_heartbeat_ack_retried_without_reclaim(self):
+        self.now = 14.1
+        self.link.request.side_effect = [TimeoutError("lost"), "DONE"]
+        self.mirror.pump()
+        self.assertEqual(self.commands(), [Cmd.PING, Cmd.PING])
+        self.assertEqual([c.kwargs["timeout"] for c in self.link.request.call_args_list], [4, 4])
+
+    def test_two_missing_heartbeat_acks_escalate(self):
+        self.now = 14.1
+        self.link.request.side_effect = TimeoutError("lost")
+        with self.assertRaises(TimeoutError):
+            self.mirror.pump()
+        self.assertEqual(self.commands(), [Cmd.PING, Cmd.PING])
+
+    def test_window_recovers_gradually_after_clean_uploads(self):
+        original = media(art=sample_art())
+        self.latest.publish(original)
+        def recovered(ident, raw, checkpoint):
+            self.link.window = 1
+            self.link.last_upload_recovered = True
+            return True
+        self.link.upload.side_effect = recovered
+        self.mirror.pump()
+        self.assertEqual(self.link.window, 1)
+        self.latest.publish(replace(original, title="Still recovering"))
+        self.mirror.pump()
+        self.assertEqual(self.link.window, 1)
+        self.link.upload.side_effect = None
+        self.link.upload.return_value = True
+        self.link.last_upload_recovered = False
+        self.latest.publish(replace(original, title="Two"))
+        self.mirror.pump()
+        self.assertEqual(self.link.window, 2)
+        self.latest.publish(replace(original, title="Three"))
+        self.mirror.pump()
+        self.assertEqual(self.link.window, 4)
+
     def test_track_starts_at_real_position(self):
         self.latest.publish(media())
         self.now = 11.25
@@ -83,7 +181,7 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(struct.unpack("<IIB", self.packet()), (media().track_id, 44000, 1))
         self.now = 14.1
         self.mirror.pump()
-        self.assertEqual(self.commands(), [Cmd.TRACK, Cmd.STATE, Cmd.STATE, Cmd.PING])
+        self.assertEqual(self.commands(), [Cmd.TRACK, Cmd.STATE, Cmd.STATE])
         self.now = 17.1
         self.mirror.pump()
         self.assertEqual(self.commands()[-1], Cmd.STATE)
@@ -99,7 +197,7 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(struct.unpack("<IIB", self.packet())[1], 5000)
 
     def test_no_media_heartbeat_then_freeze(self):
-        self.now = 12.1
+        self.now = 14.1
         self.mirror.pump()
         self.assertEqual(self.commands(), [Cmd.PING])
         self.latest.publish(media())
@@ -109,6 +207,19 @@ class BridgeTests(unittest.TestCase):
         self.mirror.pump()
         self.assertEqual(self.commands(), [Cmd.PING, Cmd.TRACK, Cmd.STATE])
         self.assertEqual(struct.unpack("<IIB", self.packet())[1:], (125000, 0))
+
+    def test_paused_uses_keepalive_not_redundant_state(self):
+        self.latest.publish(media(playing=False))
+        self.mirror.pump()
+        self.now = 14.1
+        self.mirror.pump()
+        self.now = 18.2
+        self.mirror.pump()
+        self.assertEqual(self.commands(), [Cmd.TRACK, Cmd.PING, Cmd.PING])
+        self.now = 19
+        self.latest.publish(media(playing=False, position=2000, anchor=19))
+        self.mirror.pump()
+        self.assertEqual(self.commands()[-1], Cmd.STATE)
 
     def test_cached_art_and_track_change_no_mode_command(self):
         self.link.request.return_value = "CACHED"
@@ -161,6 +272,7 @@ class BridgeTests(unittest.TestCase):
         self.latest.publish(media(title="Latest", position=3000, anchor=19))
         link = Mock()
         link.events = []
+        link.window = 4
         replacement = Mirror(link, self.latest, self.stop, clock=lambda: self.now)
         replacement.pump()
         payload = link.request.call_args.args[1]
@@ -215,12 +327,17 @@ class SourceTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.source = WindowsSource.__new__(WindowsSource)
         self.source.manager = Mock()
+        self.source.clock = time.monotonic
         self.source.playing_status = 4
         self.source.override = "auto"
         self.source.source_filter = None
         self.source.art_identity = None
         self.source.art = FALLBACK_ART
         self.source.art_due = 0
+        self.source.gate = MediaGate()
+        self.source.thumbnails = ThumbnailCache()
+        self.source.previous_art = None
+        self.source.art_candidate = None
         self.session = Mock()
         self.session.source_app_user_model_id = "Spotify.exe"
         self.props = SimpleNamespace(title="Song", artist="Artist", album_title="Album",
@@ -256,6 +373,45 @@ class SourceTests(unittest.IsolatedAsyncioTestCase):
             await self.source.poll(results.append)
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0].art, FALLBACK_ART)
+
+    async def test_known_provider_wins_over_browser_theme_override(self):
+        self.source.override = "youtube"
+        self.assertEqual(self.source.snapshot(self.session, self.props).service, 0)
+        self.session.source_app_user_model_id = "AppleInc.AppleMusicWin_xyz"
+        self.assertEqual(self.source.snapshot(self.session, self.props).service, 2)
+        self.session.source_app_user_model_id = "Comet.xyz"
+        self.assertEqual(self.source.snapshot(self.session, self.props).service, 1)
+
+    async def test_same_source_transition_waits_before_uploading_cover(self):
+        results = []
+        self.source.art_identity = media().identity
+        self.source.art = sample_art()
+        self.source.gate.accept(media(), 10)
+        self.props.title = "Next"
+        self.props.album_title = "New album"
+        with patch.object(self.source, "clock", return_value=11), \
+             patch("meowpod_windows.thumbnail_bytes", new_callable=AsyncMock) as thumbnail:
+            self.assertTrue(await self.source.poll(results.append))
+            thumbnail.assert_not_called()
+        self.assertEqual(results, [])
+        with patch.object(self.source, "clock", return_value=12), \
+             patch("meowpod_windows.thumbnail_bytes", new_callable=AsyncMock) as thumbnail:
+            self.assertTrue(await self.source.poll(results.append))
+            thumbnail.assert_not_called()
+        self.assertEqual(results[-1].title, "Next")
+        self.assertEqual(results[-1].art, FALLBACK_ART)
+        with patch.object(self.source, "clock", return_value=13), \
+             patch("meowpod_windows.thumbnail_bytes", return_value=b"old"), \
+             patch("meowpod_windows.prepare_art", return_value=sample_art()):
+            await self.source.poll(results.append)
+        self.assertEqual(results[-1].art, FALLBACK_ART)
+        raw = b"\x01" * 51200
+        correct = (zlib.crc32(raw), 1, raw)
+        with patch.object(self.source, "clock", return_value=14.1), \
+             patch("meowpod_windows.thumbnail_bytes", return_value=b"correct"), \
+             patch("meowpod_windows.prepare_art", return_value=correct):
+            await self.source.poll(results.append)
+        self.assertEqual(results[-1].art, correct)
 
     async def test_no_session(self):
         self.source.manager.get_current_session.return_value = None
