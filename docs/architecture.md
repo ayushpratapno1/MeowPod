@@ -1,6 +1,6 @@
 # MeowPod V0.7 architecture
 
-[Run the Windows bridge](../README.md#windows-bridge) · [Manual serial tests](../README.md#serial-tester) · [Firmware targets](../README.md#platformio)
+[Run the Windows bridge](../README.md#windows-bridge) · [Manual serial tests](../README.md#serial-tester) · [Firmware targets](../README.md#platformio) · [Development roadmap](../ROADMAP.md)
 
 ## From a song to the screen
 
@@ -35,4 +35,4 @@ The firmware reuses a 3,840-byte stripe, 2,560-byte scratch buffer and one 51,20
 
 ## Scope
 
-V0.7 uses serial over RFC2217 or a local port. The Windows integration runs on the PC. It requires no streaming-service credentials. Physical timing, BLE, Android, full Unicode rendering and standalone photo storage remain outside the validated release. [Wiring and build differences](hardware.md) · [Regression results](testing.md).
+V0.7 uses serial over RFC2217 or a local port. The Windows integration runs on the PC. It requires no streaming-service credentials. Physical timing, BLE, Android, full Unicode rendering and standalone photo storage remain outside the validated release. See the [planned companion-first architecture and milestone sequence](../ROADMAP.md#active-roadmap) for future work. [Wiring and build differences](hardware.md) · [Regression results](testing.md).

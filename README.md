@@ -1,10 +1,12 @@
 # MeowPod · V0.7 Windows Music Companion
 
-[Stable release v0.7](https://github.com/ayushpratapno1/MeowPod/releases/tag/v0.7) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md) · [CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml)
+[Stable release v0.7](https://github.com/ayushpratapno1/MeowPod/releases/tag/v0.7) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml)
 
 MeowPod is an ESP32-C3 music display with three animated cats. V0.7 mirrors the active Windows media session over serial. Keep using your music app for playback. MeowPod shows the title, artist, cover and timestamps. The played portion of the progress bar waves during playback and goes flat on pause.
 
 **Tested in Windows and Wokwi.** The color hardware target compiles. Physical ST7789 operation, BLE and Android support are still future work.
+
+**Next milestone:** V0.8 companion-app foundation and browser-to-Wokwi testing, before native Android and BLE integration. See the [development roadmap](ROADMAP.md) for the completed milestones, revised plan and acceptance criteria.
 
 ## Everyday start
 
