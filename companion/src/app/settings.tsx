@@ -5,7 +5,7 @@ import { useApp } from '../store/context';
 import { Card, Txt, Button, Row, PageHeader, Choice, Divider, Status, Toggle } from '../components/ui';
 
 export default function Settings() {
-  const { device, preferences, updatePreferences, persistenceError, enterDemo, leaveDemo } = useApp();
+  const { device, preferences, updatePreferences, colors, persistenceError, enterDemo, leaveDemo } = useApp();
   const router=useRouter();
   return <>
     <PageHeader title="Settings" subtitle="Manage the companion and your preferences."/>
