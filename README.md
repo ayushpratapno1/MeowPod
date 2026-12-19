@@ -6,7 +6,19 @@ MeowPod is an ESP32-C3 music display with three animated cats. V0.7 mirrors the 
 
 **Tested in Windows and Wokwi.** The color hardware target compiles. Physical ST7789 operation, BLE and Android support are still future work.
 
-**Next milestone:** V0.8 companion-app foundation and browser-to-Wokwi testing, before native Android and BLE integration. See the [development roadmap](ROADMAP.md) for the completed milestones, revised plan and acceptance criteria.
+**In development on beta:** V0.8 companion app UI foundation (local demo only); browser-to-Wokwi gateway testing is next. See the [development roadmap](ROADMAP.md) for the completed milestones, revised plan and acceptance criteria.
+
+## Companion app (V0.8 development)
+
+The [companion project](companion/README.md) is a separate Expo/React Native app. Use Node.js 24 LTS. After updating `beta`, run the following from Command Prompt:
+
+```bat
+cd /d C:\MeowPod\companion
+npm ci
+npm run web
+```
+
+Open the URL printed in the terminal. Try the local demo, dark/light themes, music preview, and cat previews. It does not yet communicate with Wokwi or physical hardware. See the [companion README](companion/README.md) for all app commands and tests. The V0.7 firmware workflow below is unchanged.
 
 ## Everyday start
 
@@ -34,6 +46,7 @@ Stop the bridge with **Ctrl+C**. Only one client can own `rfc2217://localhost:40
 | I want to… | Go to |
 | --- | --- |
 | Install, clone or update | [Setup](#setup) |
+| Run or test the V0.8 app | [Companion README](companion/README.md) |
 | Select a music service, app or port | [Windows bridge](#windows-bridge) |
 | Load a song or test a cover manually | [Serial tester](#serial-tester) |
 | Check ACKs, logs, caching or packet loss | [Diagnostics and recovery](#diagnostics-and-recovery) |

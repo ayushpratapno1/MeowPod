@@ -2,7 +2,7 @@
 
 [Roadmap](../ROADMAP.md) · [Current firmware architecture](architecture.md) · [V0.7 baseline](v0.7-windows-bridge.md)
 
-**Status:** V0.8 design plan, before implementation. Ayush selected the hybrid premium/playful style, both light and dark themes, and lavender accent. The screen details below are the proposed implementation specification for review. No app or firmware behavior is changed by this document.
+**Status:** V0.8 design approved; the UI foundation is implemented in [companion/](../companion/README.md) with explicit local demo states. The hybrid premium/playful style, dark/light themes and lavender accent are finalized. This specification describes the full planned interactions; real gateway, Android media and device commands are not implemented in the UI foundation.
 
 ## Design system
 
@@ -132,4 +132,4 @@ Use one shared state store for routes, connection, capability data, requested/ac
 - [ ] Persist theme and safe preferences; keep secrets out of UI/logs and enforce single serial ownership.
 - [ ] Verify unchanged V0.7 firmware and Python regression; document real new app/gateway commands after implementation.
 
-**Implementation order:** shared theme/navigation and mock-driven screens; state/transport contracts and tests; gateway integration and real Wokwi acceptance; Android APK/LAN and native source; personalization; physical hardware and BLE. Implementation starts only after screen review. No native or hardware support is claimed until validated.
+**Implementation order:** shared theme/navigation and mock-driven screens; state/transport contracts and tests; gateway integration and real Wokwi acceptance; Android APK/LAN and native source; personalization; physical hardware and BLE. UI review and mock-driven implementation have begun. No native or hardware support is claimed until validated.
