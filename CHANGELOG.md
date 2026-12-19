@@ -1,6 +1,6 @@
 # Changelog
 
-## V0.7 — Windows media bridge (beta)
+## [V0.7 — Windows Music Companion](https://github.com/ayushpratapno1/MeowPod/releases/tag/v0.7)
 - Read-only Windows Global System Media Transport Controls integration: live title, artist, provider theme, duration, position, playback state and thumbnail.
 - Convert real thumbnails into the existing 160 × 160 RGB565 artwork format; metadata first, CRC-verified cache and safe resume reused.
 - Poll Windows independently of serial I/O; coalesce updates, synchronize playback during acknowledged artwork windows and cancel superseded covers.
@@ -11,7 +11,8 @@
 - Synchronize playback every four seconds; paused tracks use keepalives instead of redundant full state packets.
 - Firmware: union traversed dirty bounds after cat frame skips, preserving source timing and existing buffers. No artwork resolution, GIF asset, wave, UI or wire-format changes. The Windows/Wokwi follow-up passed all 12 manual checks.
 - Keep the negotiated window after fully verified late batches, resume partial data safely and log ART_METRICS. Cache eight encoded covers and pack more pixels into lossless Rice frames on the host.
-- Ignore dormant players between songs in automatic source selection. Live transfer timing after this host update still needs verification.
+- Ignore dormant players between songs in automatic source selection. Retain explicit end-of-queue metadata such as Apple Music’s `Not Playing`.
+- The release passed [eight CI jobs](https://github.com/ayushpratapno1/MeowPod/actions/runs/50071591328) and 70 Python tests. The final Windows/Wokwi retest kept window 4 across all seven transfer attempts. Physical display and BLE tests remain future work.
 
 ## V0.6.5 — Read-only display and animation customization (validated simulation baseline)
 - Independent display view and playback state; Cat is default, Music stays selected through pause, track changes and disconnect.

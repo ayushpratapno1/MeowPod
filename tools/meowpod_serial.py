@@ -1,4 +1,4 @@
-"""MeowPod V0.6 serial test client. No streaming-service credentials required."""
+"""MeowPod V0.7 serial test client for MeowLink V1. No streaming-service credentials required."""
 import argparse
 import io
 import shlex
@@ -431,7 +431,8 @@ class Session:
                 print("\nLink heartbeat failed:",exc,flush=True)
                 self.claimed=False;self.ident=0
 
-HELP="""Commands:
+HELP="""Commands at the meowpod> prompt
+  help               show this list
   load "Song title" "Artist name" duration_seconds spotify|youtube|apple|other ["C:/path/cover.jpg"]
   sample             load generated test cover and metadata
   noart              load a track with a fallback cover
@@ -439,18 +440,19 @@ HELP="""Commands:
   play / pause       simulate host playback state (not device controls)
   status             show host playback state
   stats              query device link counters
-  seek seconds
+  seek seconds       jump to an absolute position, e.g. seek 120
   idle               stop track and return to cats
   demo               restore original automatic demo
   hello              claim serial control again
-  quit               disconnect; selected display mode is retained
-Use forward slashes in quoted Windows file paths. A load without a path uses generated artwork."""
+  quit / q / exit    disconnect and keep the selected display mode
+Use forward slashes in quoted Windows file paths. Omit the path for generated art.
+Duration is 0-86400 seconds (0 means unknown). Use idle to clear a track."""
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--port",default="rfc2217://localhost:4000")
+    p.add_argument("--port",default="rfc2217://localhost:4000",help="Wokwi RFC2217 URL or local COM port (default: %(default)s)")
     p.add_argument("--verbose",action="store_true",help="write device diagnostics to log file")
-    p.add_argument("--log-file",type=Path,default=Path("meowpod-serial.log"))
+    p.add_argument("--log-file",type=Path,default=Path("meowpod-serial.log"),help="append --verbose diagnostics (default: %(default)s)")
     p.add_argument("--window",type=int,choices=(1,2,4),default=4,help="maximum artwork packets in flight")
     p.add_argument("--drop-art-packet",type=int,default=0,help="TEST ONLY: omit the Nth outgoing artwork packet once")
     args=p.parse_args()

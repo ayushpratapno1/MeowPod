@@ -1,4 +1,10 @@
-# Testing and reproducibility
+# V0.7 testing and reproducibility
+
+[All test commands](../README.md#tests) · [Windows imports and native builds](README.md#developer-commands) · [Manual acceptance checklist](v0.7-windows-bridge.md#acceptance-checklist-manual-windows--wokwi)
+
+## Release baseline
+
+The [V0.7 CI run](https://github.com/ayushpratapno1/MeowPod/actions/runs/50071591328) passed eight jobs. The Python suite has 70 tests. The Windows `color_sim` build used 75,012 bytes of static RAM and 841,923 bytes of application flash. The final simulator retest reported 234,840 bytes free heap, 228,284 minimum and 114,676 largest block. These figures cover the simulator build only.
 
 ## Verified baseline and dependency policy
 
@@ -8,9 +14,11 @@ CI records resolved packages using `pio pkg list -e <environment>`. If clean ins
 
 ## CI
 
-The workflow runs on pushes, pull requests and manual dispatch. Independent firmware jobs build color_sim, color_hw and esp32c3; Python tests run on 3.12 and 3.14; the native job runs C++ tests under ASan/UBSan and cross-language encoder/decoder checks. No board, simulator license, BLE device or external credentials are required. CI compilation does not prove actual hardware operation. Branch protection is not automatically configured.
+The workflow runs on pushes, pull requests and manual dispatch. Independent firmware jobs build color_sim, color_hw and esp32c3; two Linux and two Windows jobs run Python tests on 3.12 and 3.14, with WinRT import checks on Windows; the native job runs C++ tests under ASan/UBSan and cross-language encoder/decoder checks. No board, simulator license, BLE device or external credentials are required. CI compilation does not prove actual hardware operation. Branch protection is not automatically configured.
 
 ## Local checks
+
+For the live Windows bridge install `tools/requirements-v0.7-windows.txt` in place of the shared file shown below.
 
 ```sh
 pio run -e color_sim
@@ -20,37 +28,29 @@ python -m pip install -r tools/requirements-v0.6.txt
 python -m unittest discover -s tools -p "test_*.py"
 ```
 
-On Linux/WSL2 with g++:
-
-```sh
-mkdir -p build/native
-for t in codec_test link_test protocol_fuzz_test state_test; do
-  g++ -std=c++11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie -Iinclude tests/$t.cpp -o build/native/$t
-  build/native/$t
-done
-g++ -std=c++11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie -Iinclude tests/codec_bridge.cpp -o build/native/codec_bridge
-python tools/check_native_codecs.py build/native/codec_bridge
-```
-
-The cross-language checker compares decoded bytes against Python's exact RGB565 source (including the repository's local test cover if available), not merely encoder/decoder agreement inside Python. The golden fixture is generated from known color bands and requires no downloaded assets.
+Run the [native C++ and cross-language commands](README.md#linux-or-wsl-native-tests) from Linux or WSL. The decoder checks decoded bytes against Python's exact RGB565 source, including the local test cover when available. The golden fixture uses known color bands and requires no downloads.
 
 ## Simulator regression gate
 
-Build and start Wokwi. Check each cat for at least 15 seconds, original timing, zero reported skipped frames, stable heap, metadata, long titles, theme, pause/seek/play, cache hits, missing cover, idle/demo, timeout and verified recovery. Use the same image and transport window when comparing transfer times. Record any visual failures; CI alone cannot verify them. Prior baseline: 14 Python tests, no reported animation skips; intermittent serial packet loss is mitigated but root cause unresolved.
+Build and start Wokwi. Check each cat for at least 15 seconds, original timing, skipped frame counts under idle and transfer load, stable heap, metadata, long titles, theme, pause/seek/play, cache hits, missing cover, idle/demo, timeout and verified recovery. Use the same image and transport window when comparing transfer times. Record any visual failures; CI alone cannot verify them. Use [the recovery experiment](v0.6.4-reliability.md) for packet loss and [the Windows checklist](v0.7-windows-bridge.md#acceptance-checklist-manual-windows--wokwi) for live changes.
 
-## V0.6.2 acceptance
+## Earlier runs
+
+The following counts, outstanding checks and timings apply to the indicated builds only.
+
+### V0.6.2 acceptance
 [CI run #1](https://github.com/ayushpratapno1/MeowPod/actions/runs/48388175218) passed all six jobs: color_sim, color_hw, esp32c3, Python 3.12/3.14 and native sanitizer/cross-language tests. The native job verified 4000 valid frames, 2013 rejected frames, 2000 malformed codec inputs and 436 byte-exact records. CI RAM/flash: color_sim 75036/840729 B, color_hw 74988/717201 B, esp32c3 15476/327171 B. These establish build baselines, not physical display or BLE results. The additional explicit dependency pins are subject to the next CI run.
 
-## V0.6.3 regression
+### V0.6.3 regression
 Native state_test checks view transitions, dirty-region invalidation, host playback while viewing cats, duration clamping, pause and demo wrap. The same simulator regression gate applies; compare RAM/flash against the V0.6.2 CI numbers and ensure no new image-sized initialized data allocation. No physical behavior is inferred from CI.
 
-## V0.6.3 acceptance
+### V0.6.3 acceptance
 All six [CI jobs](https://github.com/ayushpratapno1/MeowPod/actions/runs/48392787380) passed. User reported 15/15 visual/functional regression checks and 15 Python tests. Local color_sim static RAM 75020 B, flash 840717 B, free heap 233428 B, min 226872 B, largest block 114676 B; real cover 25.7 s, verified cache hit. One Scuba skip was reported during an interactive interval, not a sustained steady-state regression. V0.6.4 requires revalidation of these properties and controlled recovery tests described in [protocol reliability](v0.6.4-reliability.md).
 
-## V0.6.4 acceptance
+### V0.6.4 acceptance
 All six CI jobs and 23 host tests passed; Wokwi normal cover 25.6 s, deliberate fifth-packet omission recovered from 3840 decoded bytes in 34.4 s. Static RAM 75052 B, flash 841583 B, free heap 233396 B, min 226840 B. Heartbeat and initial HELLO timeouts still observed. Underlying cause and window sweep remain unresolved.
 
-## V0.6.5 regression
+### V0.6.5 regression
 Use the [display regression checklist](v0.6.5-display.md) instead of old physical playback button tests. Expect 29 Python tests and updated native state/scaling tests. Measure scaled sprite throughput and wave visual behavior on Wokwi; physical timing still unverified.
 
 Initial V0.6.5 run #48980409358: all three firmware builds and native tests passed; both Python jobs failed the low-color GIF conversion test with palette length. User reported 17/17 functional checks, 74996 B static RAM, 840903 B flash, free heap 234856 B, min 228300 B, largest 114676 B, 22.5 s photographic cover upload and cache hit. Steady Scuba ~24.9–25 FPS, Banana ~25 FPS, observed Happy ~14.6–14.8 FPS; no reported skipped frames. Happy max draw time 66415 us leaves little headroom at the 60–70 ms source delays. Physical performance not verified. Palette correction and two new tests require revalidation.

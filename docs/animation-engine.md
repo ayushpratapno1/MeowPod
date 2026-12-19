@@ -1,5 +1,7 @@
 # MeowPod V0.2 Animation Engine
 
+> Historical record. For current instructions see [OLED setup](../legacy/README.md).
+
 ## Scope
 Three **original procedural placeholder** cat animations run on the SSD1306 OLED:
 - Dance: a bobbing, side-to-side dancing cat (not yet the viral Scuba Cat sprite)

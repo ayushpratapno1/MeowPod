@@ -6,7 +6,10 @@ using namespace MeowLink;
 static std::vector<uint8_t> make(uint8_t type,uint16_t seq,const std::vector<uint8_t>& payload){
  std::vector<uint8_t> b={'M','P',1,type,uint8_t(seq),uint8_t(seq>>8),uint8_t(payload.size()),uint8_t(payload.size()>>8)};
  b.insert(b.end(),payload.begin(),payload.end());uint32_t crc=crc32(b.data()+2,b.size()-2);
- for(int i=0;i<4;i++)b.push_back(uint8_t(crc>>(8*i)));return b;
+ for(int i=0;i<4;i++){
+  b.push_back(uint8_t(crc>>(8*i)));
+ }
+ return b;
 }
 int main(){
  const uint8_t check[]="123456789";assert(crc32(check,9)==0xcbf43926u);

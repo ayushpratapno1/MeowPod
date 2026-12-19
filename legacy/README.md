@@ -1,50 +1,47 @@
-# MeowPod 🐱🎵
+# Legacy OLED simulator · V0.2.1
 
-A tiny 3–4 cm music-companion keychain, designed around an ESP32-C3 and 128×64 monochrome SSD1306 OLED.
+This directory preserves the 128 × 64 SSD1306 prototype shipped alongside [MeowPod V0.7](../README.md). It runs the mock player in `src/main.cpp`. For live Windows music use [the color simulator](../README.md#everyday-start).
 
-## Status
-**Hardware-free prototype V0.1:** VS Code + PlatformIO + Wokwi. No physical parts needed for the initial firmware/UI experiment.
+## Run in a separate VS Code folder
 
-### Planned features
-- Idle cat animations, including a future recognizable **Scuba Cat dancing** sprite (not a diving cat)
-- Boot, idle, now-playing, and paused OLED screens
-- Windows and Android companion apps for supported media sessions
-- BLE GATT track metadata transport (not yet implemented)
-- USB-powered breadboard prototype before battery/charging/enclosure work
-- Optional playback controls via physical buttons, not OLED touch
+The root `wokwi.toml` and `diagram.json` select the color target. Building `esp32c3` alone leaves that selection unchanged. To keep your normal workspace intact, create a separate detached worktree once. Use an unused destination and stop if worktree creation fails.
 
-## Run in VS Code
-1. Install the **PlatformIO IDE** and **Wokwi Simulator** extensions.
-2. Open this repository folder as your VS Code workspace.
-3. Build using PlatformIO's **Build** task (or `pio run -e esp32c3` if the PlatformIO CLI is on PATH).
-4. Open Command Palette (`Ctrl+Shift+P`) → **Wokwi: Start Simulator**.
-5. The virtual 128×64 OLED should show the boot screen, then an original placeholder dancing cat.
+```bat
+cd /d C:\MeowPod
+git worktree add --detach ..\MeowPod-OLED HEAD
+```
 
-**Note:** Wokwi requires compiled firmware. Running Wokwi before building results in a missing-firmware error. Depending on your Wokwi installation, first-time activation/license setup may be required.
+In **Command Prompt**, enter the new worktree and copy the archived configuration over its color defaults. Only do this inside the new OLED worktree. The two configuration changes are local to that worktree.
 
-## Controls (simulation)
-Serial input commands, when a compatible simulated serial terminal is available: `b` boot, `i` idle, `p` playing, `s` paused, `h` help. Display track metadata is mocked; Bluetooth is deliberately out of scope for this first commit.
+```bat
+cd /d C:\MeowPod-OLED
+copy /Y legacy\diagram.json diagram.json
+copy /Y legacy\wokwi.toml wokwi.toml
+code .
+```
 
-## Configuration
-- PlatformIO board: `esp32-c3-devkitm-1` (same MCU family as planned SuperMini)
-- OLED: SSD1306, I2C address `0x3C`, 128×64
-- GPIO4: SDA, GPIO5: SCL
-- OLED uses 3.3V and GND
-- Display library: Adafruit GFX + Adafruit SSD1306
-- Wokwi simulated board uses ESP32-C3 DevKitM-1; physical SuperMini pinout must be verified when parts arrive.
+In the new window's **PlatformIO terminal**, explicitly build the OLED target every time you edit the sketch.
 
-## Roadmap
-1. ✅ Initial code layout, Wokwi OLED simulation configuration, basic interface, placeholder cat loop
-2. ⬜ Create recognizable original/custom Scuba Cat dance frames and other cats
-3. ⬜ Add structured metadata models and renderer tests
-4. ⬜ Windows media session companion, initially with mock transport
-5. ⬜ Android companion and BLE protocol
-6. ⬜ USB-powered breadboard testing
-7. ⬜ Safe LiPo/charging and compact enclosure
+```bat
+pio run -e esp32c3
+```
 
-## Hardware status
-No battery, charger or physical components are required for this stage.
+Press **Ctrl+Shift+P → Wokwi: Start Simulator**. For later sessions reopen `C:\MeowPod-OLED` directly. To return to V0.7, open `C:\MeowPod` and build `pio run -e color_sim`. No files in the original checkout need restoring.
 
-## References
-- [Wokwi + PlatformIO](https://docs.wokwi.com/vscode/platformio)
-- [PlatformIO ESP32-C3 board](https://docs.platformio.org/en/latest/boards/espressif32/esp32-c3-devkitm-1.html)
+## Controls
+
+The automatic demo cycles through boot, three cats and mock playback screens. **NEXT CAT** (GPIO6), **PLAY/PAUSE** (GPIO7) and **MODE** (GPIO10) stop the automatic sequence. These buttons only affect the demo.
+
+If your simulator terminal accepts serial input, send a single lowercase character or digit at 115200 baud. The Python MeowLink clients use the color firmware.
+
+| Input | OLED action |
+| --- | --- |
+| `h` | Print help |
+| `b` / `i` | Boot / idle screen |
+| `p` / `s` | Mock playing / paused |
+| `1` / `2` / `3` | Dance / Sleep / Curious |
+| `n` | Select next cat |
+| `a` | Toggle automatic cat rotation and show idle |
+| `d` | Restart the automatic demo |
+
+The expected banner is `MeowPod V0.2.1`. The OLED uses address `0x3C`, SDA GPIO4 and SCL GPIO5. Its [animation code](../docs/animation-engine.md) is separate from the color GIF slots. [Wokwi and PlatformIO](https://docs.wokwi.com/vscode/platformio) · [Board reference](https://docs.platformio.org/en/latest/boards/espressif32/esp32-c3-devkitm-1.html)

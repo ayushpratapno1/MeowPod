@@ -1,4 +1,4 @@
-"""Convert a user-supplied GIF to the V0.5.1 sprite format; preserves source delays."""
+"""Build a MeowPod V0.7 sprite from a GIF with 1-95 frames and source delays."""
 import argparse
 import re
 from pathlib import Path
@@ -64,7 +64,7 @@ def convert(path,name,size,out,colors_count=32):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("source",type=Path);p.add_argument("name",help="Scuba, Banana or Happy")
-    p.add_argument("output",type=Path,nargs="?")
+    p.add_argument("output",type=Path,nargs="?",help="header path (default: replace the selected slot in include/animations)")
     p.add_argument("--width",type=int);p.add_argument("--height",type=int)
     p.add_argument("--colors",type=int,choices=[16,32])
     a=p.parse_args()

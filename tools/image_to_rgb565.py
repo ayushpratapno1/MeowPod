@@ -1,4 +1,4 @@
-"""Convert a permitted image into a lossless V0.5.1 RGB565 artwork header."""
+"""Build a 160x160 RGB565 demo cover header for MeowPod V0.7."""
 import argparse
 import re
 from pathlib import Path
@@ -9,7 +9,8 @@ def convert(source,output,name):
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*",name):raise ValueError("Invalid identifier")
     with Image.open(source) as im:
         im=ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"),(160,160),Image.Resampling.LANCZOS)
-        pixels=[((r&248)<<8)|((g&252)<<3)|(b>>3) for r,g,b in im.getdata()]
+        data=im.get_flattened_data() if hasattr(im,"get_flattened_data") else im.getdata()
+        pixels=[((r&248)<<8)|((g&252)<<3)|(b>>3) for r,g,b in data]
     output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(art_header(name,pixels),encoding="utf-8")
     print(output,"160x160 RGB565 compressed")

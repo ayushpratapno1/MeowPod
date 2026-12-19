@@ -26,3 +26,6 @@ Thumbs.db
 
 # Serial diagnostics
 meowpod-serial.log
+
+# Native test executables
+/build/native/

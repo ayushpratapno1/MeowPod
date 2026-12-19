@@ -484,14 +484,17 @@ async def observe(source, latest, monitor=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", default="rfc2217://localhost:4000")
-    parser.add_argument("--window", type=int, choices=(1, 2, 4), default=4)
+    parser.add_argument("--port", default="rfc2217://localhost:4000",
+                        help="Wokwi RFC2217 URL or local COM port (default: %(default)s)")
+    parser.add_argument("--window", type=int, choices=(1, 2, 4), default=4,
+                        help="maximum artwork packets in flight (default: %(default)s)")
     parser.add_argument("--service", choices=("auto", *SERVICES), default="auto",
                         help="override theme for ambiguous browser media sessions")
     parser.add_argument("--source", help="optional source application ID substring")
     parser.add_argument("--monitor", action="store_true", help="read Windows media only; no serial connection")
-    parser.add_argument("--verbose", action="store_true")
-    parser.add_argument("--log-file", type=Path, default=Path("meowpod-windows.log"))
+    parser.add_argument("--verbose", action="store_true", help="log serial diagnostics outside monitor mode")
+    parser.add_argument("--log-file", type=Path, default=Path("meowpod-windows.log"),
+                        help="append --verbose diagnostics (default: %(default)s)")
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("This companion requires Windows 10 (1809+) or Windows 11.")
