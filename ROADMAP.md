@@ -2,7 +2,7 @@
 
 [Current stable release (v0.7)](https://github.com/ayushpratapno1/MeowPod/releases/tag/v0.7) · [Getting started and commands](README.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**Current status:** V0.7 is the stable Windows + Wokwi baseline. V0.8 is in development on `beta`. The [approved screen specification](docs/companion-ui.md) and [companion UI foundation](companion/README.md) are implemented with local demo data. Real gateway integration remains pending. This is the living plan for the development branch (`beta`), not a release announcement. Future version numbers are milestone targets, not promises or dates.
+**Current status:** V0.7 is the stable Windows + Wokwi baseline. V0.8 is in development on `beta`. The [approved screen specification](docs/companion-ui.md) and [companion UI foundation](companion/README.md) are implemented with local demo data. Local gateway implementation is now available on beta; Windows/Wokwi live acceptance remains pending. This is the living plan for the development branch (`beta`), not a release announcement. Future version numbers are milestone targets, not promises or dates.
 
 ## Product direction and scope
 
@@ -52,7 +52,7 @@ Unicode and static image upload have not been dropped. They are tracked below, w
 
 | Target | Achievement | Status |
 | --- | --- | --- |
-| **V0.8** | Cross-platform companion foundation, web preview and Wokwi gateway | In development; UI foundation |
+| **V0.8** | Cross-platform companion foundation, web preview and Wokwi gateway | In development; UI + local gateway |
 | V0.8.1 | Native Android media access and APK validation | Planned |
 | V0.8.2 | Still-image upload and display personalization | Planned |
 | V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Planned; hardware required |
@@ -73,14 +73,14 @@ Planned work:
 - [x] Review and approve the [four-screen UI and interaction specification](docs/companion-ui.md).
 - [x] Create the app project and a documented [web development workflow](companion/README.md).
 - [x] Build the four routes, dark/light/system theme, local cat previews and explicit demo states.
-- [ ] Separate the UI, media-source adapter, shared application state and transport adapter. Use mocks for independent UI testing.
-- [ ] Implement a local-only gateway that owns the serial connection to Wokwi and shares live Windows playback and artwork state with the browser.
-- [ ] Reuse current serial capabilities, window negotiation and transfer recovery. Support acknowledged view commands; distinguish requested/acknowledged state from actual device state when firmware cannot report physical button changes.
-- [ ] Show connecting, connected, disconnected, retry and unavailable-data states. Keep playback read-only.
-- [ ] Add automated tests for app state, gateway/transport, stale media/artwork, command acknowledgment, disconnect/reconnect and access boundaries.
-- [ ] Document exact install, run, test and troubleshooting commands after they are implemented. Do not add hypothetical commands to the existing stable command reference.
+- [x] Separate the UI, media-source adapter, shared application state and transport adapter. Use mocks for independent UI testing.
+- [x] Implement a local-only gateway that owns the serial connection to Wokwi and shares live Windows playback and artwork state with the browser.
+- [x] Reuse current serial capabilities, window negotiation and transfer recovery. Support acknowledged view commands; distinguish requested/acknowledged state from actual device state when firmware cannot report physical button changes.
+- [x] Show connecting, connected, disconnected, retry and unavailable-data states. Keep playback read-only.
+- [x] Add automated tests for app state, gateway/transport, stale media/artwork, command acknowledgment, disconnect/reconnect and access boundaries.
+- [x] Document exact install, run, test and troubleshooting commands after they are implemented. Do not add hypothetical commands to the existing stable command reference.
 
-Development architecture (planned):
+Development architecture (implemented; live regression pending):
 
 ```text
 Windows music apps -> Windows media source -> local Python gateway
@@ -174,4 +174,4 @@ The existing bridge and manual serial tester remain standalone alternatives, not
 4. Track actual measured performance and explicit validation gaps. Simulator, compile and mock results are not substitutes for Android or real hardware tests.
 5. At each milestone: finish acceptance checklist, resolve reproducible regressions, update the roadmap and README commands, record evidence in testing docs, then create a stable release only after approval using the [release checklist](docs/README.md#release-checklist).
 
-**Next action:** review the running [companion UI](companion/README.md) in the browser, then implement the local WebSocket gateway and real MeowLink synchronization. V0.7 firmware and Windows bridge remain unchanged; V0.8 is not a stable release yet.
+**Next action:** run the [local gateway and browser companion](companion/README.md) against Windows playback and Wokwi; verify live synchronization, recovery and display-mode behavior before Android work. V0.7 firmware and Windows bridge remain unchanged; V0.8 is not a stable release yet.

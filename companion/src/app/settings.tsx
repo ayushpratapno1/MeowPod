@@ -5,17 +5,17 @@ import { useApp } from '../store/context';
 import { Card, Txt, Button, Row, PageHeader, Choice, Divider, Status, Toggle } from '../components/ui';
 
 export default function Settings() {
-  const { device, preferences, updatePreferences, colors, persistenceError, enterDemo, leaveDemo } = useApp();
+  const { device, preferences, updatePreferences, colors, persistenceError, enterDemo, leaveDemo, gateway } = useApp();
   const router=useRouter();
   return <>
     <PageHeader title="Settings" subtitle="Manage the companion and your preferences."/>
     <Card>
       <Row><Wifi color={colors.accent} size={22}/><Txt kind="heading">Connection</Txt></Row>
-      <Status label={device.demo?'Demo active — no device':'Disconnected'} tone={device.demo?'accent':'muted'}/>
+      <Status label={device.demo?'Demo active — no device':gateway.snapshot?.device.connected?'MeowLink verified':gateway.phase==='connected'?'Gateway connected':gateway.phase==='retrying'?'Reconnecting…':'Disconnected'} tone={device.demo?'accent':gateway.snapshot?.device.connected?'success':'muted'}/>
       <Button label="Connection setup" variant="secondary" icon={ArrowRight} onPress={()=>router.navigate('/connection')}/>
       <Divider/>
       <Row>
-        <View style={{flex:1,gap:4}}><Txt kind="label">Automatic reconnect</Txt><Txt kind="small" tone="muted">Saved preference for the upcoming gateway.</Txt></View>
+        <View style={{flex:1,gap:4}}><Txt kind="label">Automatic reconnect</Txt><Txt kind="small" tone="muted">Retry a lost browser-gateway connection while this tab stays open.</Txt></View>
         <Toggle label="Automatic reconnect preference" value={preferences.autoReconnect} onChange={v=>updatePreferences({autoReconnect:v})}/>
       </Row>
     </Card>
@@ -36,10 +36,10 @@ export default function Settings() {
     <Card>
       <Txt kind="heading">About & diagnostics</Txt>
       <Row style={{justifyContent:'space-between'}}><Txt tone="muted" kind="small">App version</Txt><Txt kind="label">0.8.0 · development</Txt></Row>
-      <Row style={{justifyContent:'space-between'}}><Txt tone="muted" kind="small">Firmware baseline</Txt><Txt kind="label">V0.7 (not detected)</Txt></Row>
+      <Row style={{justifyContent:'space-between'}}><Txt tone="muted" kind="small">Firmware baseline</Txt><Txt kind="label">V0.7 (baseline only)</Txt></Row>
       <Divider/>
       <Button label="Diagnostics" icon={Activity} variant="secondary" onPress={()=>router.navigate('/diagnostics')}/>
-      <Button label={device.demo?'Exit demo':'Start demo'} variant="ghost" onPress={device.demo?leaveDemo:enterDemo}/>
+      {gateway.phase==='disconnected'&&<Button label={device.demo?'Exit demo':'Start demo'} variant="ghost" onPress={device.demo?leaveDemo:enterDemo}/>}
     </Card>
   </>;
 }

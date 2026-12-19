@@ -6,35 +6,38 @@ import { Card, PageHeader, Row, Txt, Button, Status, Choice, Divider } from '../
 import { Artwork, PodPreview, Progress } from '../components/preview';
 
 export default function Home() {
-  const { device, colors, enterDemo, leaveDemo, selectMode } = useApp();
+  const { device, colors, enterDemo, leaveDemo, selectMode, gateway } = useApp();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const two = width >= 1080;
+  const linked=!!gateway.snapshot?.device.connected;
+  const canSelect=device.demo||(linked&&!gateway.pending);
   return <>
     <PageHeader title="My MeowPod" subtitle={device.demo ? 'Explore display behavior locally.' : 'Connect your Pod to mirror your music.'}/>
     <View style={{flexDirection:two?'row':'column',gap:16,alignItems:two?'stretch':undefined}}>
       <Card style={{flex:two?1.2:undefined,gap:width<600?14:20}}>
         <Row style={{justifyContent:'space-between',alignItems:'flex-start'}}>
-          <View style={{gap:5,flex:1}}><Txt kind="heading">Device</Txt><Status label={device.demo?'Demo preview only':'Not connected'} tone={device.demo?'accent':'muted'}/></View>
+          <View style={{gap:5,flex:1}}><Txt kind="heading">Device</Txt><Status label={device.demo?'Demo preview only':linked?'MeowLink verified':gateway.phase==='connected'?'Gateway only':'Not connected'} tone={device.demo?'accent':linked?'success':'muted'}/></View>
           <View style={{padding:10,borderRadius:12,backgroundColor:colors.accentMuted}}><Cpu color={colors.accent} size={22}/></View>
         </Row>
         <PodPreview width={width<600?156:222}/>
         <Divider/>
         <View style={{gap:7}}>
-          <Row style={{justifyContent:'space-between'}}><Txt kind="small" tone="muted">Connection</Txt><Txt kind="label">{device.demo?'Local demo':'None'}</Txt></Row>
+          <Row style={{justifyContent:'space-between'}}><Txt kind="small" tone="muted">Connection</Txt><Txt kind="label">{device.demo?'Local demo':linked?'Wokwi · serial':gateway.phase==='connected'?'Gateway only':'None'}</Txt></Row>
           <Row style={{justifyContent:'space-between'}}><Txt kind="small" tone="muted">Firmware baseline</Txt><Txt kind="label">V0.7</Txt></Row>
         </View>
-        <Button label={device.demo?'Exit demo':'Set up connection'} icon={device.demo?undefined:ArrowRight} onPress={device.demo?leaveDemo:()=>router.navigate('/connection')}/>
-        {!device.demo && <Button label="Try the demo" icon={FlaskConical} variant="secondary" onPress={enterDemo}/>}
+        <Button label={device.demo?'Exit demo':gateway.phase==='connected'?'Connection details':'Set up connection'} icon={device.demo?undefined:ArrowRight} onPress={device.demo?leaveDemo:()=>router.navigate('/connection')}/>
+        {!device.demo && gateway.phase==='disconnected' && <Button label="Try the demo" icon={FlaskConical} variant="secondary" onPress={enterDemo}/>}
       </Card>
       <View style={{flex:two?1:undefined,gap:16}}>
         <Card>
           <Txt kind="heading">Display mode</Txt>
           <View accessibilityRole="radiogroup" accessibilityLabel="Display mode" style={{flexDirection:'row',gap:10}}>
-            <Choice label="Cats" icon={Cat} selected={device.mode==='cats'} disabled={!device.demo} onPress={()=>selectMode('cats')}/>
-            <Choice label="Music" icon={Music2} selected={device.mode==='music'} disabled={!device.demo} onPress={()=>selectMode('music')}/>
+            <Choice label="Cats" icon={Cat} selected={device.mode==='cats'} disabled={!canSelect} onPress={()=>selectMode('cats')}/>
+            <Choice label="Music" icon={Music2} selected={device.mode==='music'} disabled={!canSelect} onPress={()=>selectMode('music')}/>
           </View>
-          <Txt kind="small" tone="muted">{device.demo?'Changes the local preview, not a connected Pod.':'Available after a device connection. Try the demo to preview modes.'}</Txt>
+          <Txt kind="small" tone="muted">{device.demo?'Changes the local preview, not a connected Pod.':gateway.pending?'Waiting for the device ACK…':linked?'Only the last acknowledged app selection is known; physical button changes are not reported.':'Available after a device connection.'}</Txt>
+          {gateway.result!==''&&<Txt kind="small" tone="muted">{gateway.result}</Txt>}
         </Card>
         <Card>
           <Row style={{justifyContent:'space-between'}}><Txt kind="heading">Now playing</Txt><Radio size={19} color={colors.secondary}/></Row>
@@ -56,6 +59,6 @@ export default function Home() {
         </Card>
       </View>
     </View>
-    {!device.demo&&<Row><CircleHelp size={17} color={colors.secondary}/><Txt tone="muted" kind="small" style={{flex:1}}>This preview does not pair with hardware yet. Simulator integration is the next development step.</Txt></Row>}
+    {!device.demo&&gateway.phase==='disconnected'&&<Row><CircleHelp size={17} color={colors.secondary}/><Txt tone="muted" kind="small" style={{flex:1}}>Connect to Wokwi through the local gateway. Physical BLE pairing comes later.</Txt></Row>}
   </>;
 }

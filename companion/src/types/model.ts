@@ -9,7 +9,8 @@ export type MediaSnapshot = {
   duration: number | null;
   position: number;
   playing: boolean;
-  artwork: 'sample' | 'missing';
+  artwork: 'sample' | 'missing' | 'live';
+  cover?: string;
 };
 export type DeviceState = {
   demo: boolean;

@@ -2,13 +2,13 @@
 
 [Everyday start](../README.md#everyday-start) · [Stable release](https://github.com/ayushpratapno1/MeowPod/releases/tag/v0.7) · [Roadmap](../ROADMAP.md) · [Companion UI plan](companion-ui.md) · [Companion development](../companion/README.md) · [Release history](../CHANGELOG.md)
 
-The [living development roadmap](../ROADMAP.md) is the source for completed milestones and future planning. The commands below describe the implemented V0.7 baseline.
+The [living development roadmap](../ROADMAP.md) is the source for completed milestones and future planning. The commands below describe the implemented V0.7 baseline, with V0.8 companion/gateway commands linked separately.
 
 ## Command index
 
 | Task | Copy commands | Details |
 | --- | --- | --- |
-| Run/test the V0.8 UI demo | [Companion README](../companion/README.md) | [UI specification](companion-ui.md) |
+| Run/test the V0.8 UI and local gateway | [Companion README](../companion/README.md) | [UI specification](companion-ui.md) |
 | Install the shared or Windows requirements | [Setup](../README.md#setup) | [Testing](testing.md) |
 | Watch Windows sessions or mirror music | [Windows bridge](../README.md#windows-bridge) | [V0.7 setup and limitations](v0.7-windows-bridge.md) |
 | Test tracks, covers and modes manually | [Serial tester](../README.md#serial-tester) | [MeowLink V1 commands](v0.6-dynamic-media.md) |

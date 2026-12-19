@@ -1,13 +1,14 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { advance, chooseCat, chooseMode, chooseScenario, DEFAULT_PREFERENCES, INITIAL_DEVICE, parsePreferences, startDemo, stopDemo } from '../services/demo';
 import type { CatId, DeviceState, Preferences, Scenario, ViewMode } from '../types/model';
+import { useGateway } from '../services/useGateway';
 import { themes, type Palette } from '../theme/tokens';
 
 type AppContext = {
   device: DeviceState; preferences: Preferences; colors: Palette; dark: boolean; motion: boolean;
-  ready: boolean; persistenceError: boolean;
+  ready: boolean; persistenceError: boolean; gateway: ReturnType<typeof useGateway>;
   updatePreferences: (patch: Partial<Preferences>) => void;
   enterDemo: () => void; leaveDemo: () => void;
   selectMode: (mode: ViewMode) => void; selectCat: (cat: CatId) => void; setScenario: (scenario: Scenario) => void;
@@ -19,7 +20,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [prefs, setPrefs] = useState(DEFAULT_PREFERENCES);
   const [ready, setReady] = useState(false);
   const [persistenceError, setPersistenceError] = useState(false);
-  const [device, setDevice] = useState(INITIAL_DEVICE);
+  const [localDevice, setDevice] = useState(INITIAL_DEVICE);
+  const gateway = useGateway(prefs.autoReconnect);
+  const live = gateway.phase === 'connected' && gateway.snapshot;
+  const device: DeviceState = live ? { ...INITIAL_DEVICE, cat:localDevice.cat, mode:live.device.mode, media:live.media } : localDevice;
   const [osReduceMotion, setOsReduceMotion] = useState(false);
   const system = useColorScheme();
   const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && system !== 'light');
@@ -54,15 +58,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(timer);
   }, [playing]);
 
-  const value = useMemo<AppContext>(() => ({
-    device, preferences: prefs, colors: dark ? themes.dark : themes.light, dark,
+  const value: AppContext = {
+    device, gateway, preferences: prefs, colors: dark ? themes.dark : themes.light, dark,
     motion: !prefs.reduceMotion && !osReduceMotion, ready, persistenceError,
     updatePreferences: patch => setPrefs(p => ({ ...p, ...patch })),
-    enterDemo: () => setDevice(startDemo()), leaveDemo: () => setDevice(stopDemo()),
-    selectMode: mode => setDevice(s => chooseMode(s, mode)),
+    enterDemo: () => { gateway.disconnect(); setDevice(startDemo()); }, leaveDemo: () => setDevice(stopDemo()),
+    selectMode: mode => { if (device.demo) setDevice(s => chooseMode(s, mode)); else gateway.selectMode(mode); },
     selectCat: cat => setDevice(s => chooseCat(s, cat)),
     setScenario: scenario => setDevice(s => chooseScenario(s, scenario)),
-  }), [device,prefs,dark,osReduceMotion,ready,persistenceError]);
+  };
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

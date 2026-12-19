@@ -1,0 +1,37 @@
+/// <reference types="node" />
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { EMPTY_GATEWAY, parseSnapshot } from '../src/services/gateway.ts';
+
+const cover='data:image/jpeg;base64,AAAA';
+const source={trackId:1,artId:10,title:'Song',artist:'Artist',provider:'apple',source:'AppleMusic',position:12,duration:200,playing:true,cover};
+const packet={type:'snapshot',sourceStatus:'active',media:source,device:{...EMPTY_GATEWAY,connected:true,window:4}};
+test('live artwork is reused only for the same artwork ID',()=>{
+  const first=parseSnapshot(packet,null)!;
+  assert.equal(first.media?.artwork,'live');
+  assert.equal(parseSnapshot({...packet,media:{...source,cover:undefined}},first)?.media?.cover,cover);
+  const next=parseSnapshot({...packet,media:{...source,trackId:2,artId:11,cover:undefined}},first);
+  assert.equal(next?.media?.artwork,'missing');
+  assert.equal(next?.media?.cover,undefined);
+});
+test('live time preserves pause and unknown duration',()=>{
+  const p=parseSnapshot({...packet,media:{...source,playing:false,duration:null}},null);
+  assert.equal(p?.media?.playing,false);
+  assert.equal(p?.media?.duration,null);
+  assert.equal(p?.media?.position,12);
+});
+test('invalid snapshot rejected and untrusted cover URL ignored',()=>{
+  assert.equal(parseSnapshot({...packet,media:{...source,position:-1}},null),null);
+  assert.equal(parseSnapshot({...packet,device:{...packet.device,mode:'image'}},null),null);
+  assert.equal(parseSnapshot({...packet,media:{...source,cover:'https://example.com/image'}},null)?.media?.artwork,'missing');
+});
+test('disconnect clears mode and ACK claims',()=>{
+  const p=parseSnapshot({...packet,device:{...packet.device,connected:false,mode:'music',metadataAck:true,displayed:true}},null);
+  assert.equal(p?.device.mode,null);
+  assert.equal(p?.device.metadataAck,false);
+  assert.equal(p?.device.displayed,false);
+});
+test('no media clears previous cover',()=>{
+  const p=parseSnapshot({...packet,media:null},parseSnapshot(packet,null));
+  assert.equal(p?.media,null);
+});

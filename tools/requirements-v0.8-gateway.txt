@@ -1,0 +1,2 @@
+-r requirements-v0.7-windows.txt
+websockets>=16,<17

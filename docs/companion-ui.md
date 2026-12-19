@@ -2,7 +2,7 @@
 
 [Roadmap](../ROADMAP.md) · [Current firmware architecture](architecture.md) · [V0.7 baseline](v0.7-windows-bridge.md)
 
-**Status:** V0.8 design approved; the UI foundation is implemented in [companion/](../companion/README.md) with explicit local demo states. The hybrid premium/playful style, dark/light themes and lavender accent are finalized. This specification describes the full planned interactions; real gateway, Android media and device commands are not implemented in the UI foundation.
+**Status:** V0.8 design approved; the UI foundation is implemented in [companion/](../companion/README.md) with explicit local demo states. The hybrid premium/playful style, dark/light themes and lavender accent are finalized. This specification describes the full planned interactions; the local gateway and acknowledged V0.7 display-mode commands are implemented; live Windows/Wokwi acceptance and Android media remain pending.
 
 ## Design system
 
@@ -132,4 +132,4 @@ Use one shared state store for routes, connection, capability data, requested/ac
 - [ ] Persist theme and safe preferences; keep secrets out of UI/logs and enforce single serial ownership.
 - [ ] Verify unchanged V0.7 firmware and Python regression; document real new app/gateway commands after implementation.
 
-**Implementation order:** shared theme/navigation and mock-driven screens; state/transport contracts and tests; gateway integration and real Wokwi acceptance; Android APK/LAN and native source; personalization; physical hardware and BLE. UI review and mock-driven implementation have begun. No native or hardware support is claimed until validated.
+**Implementation order:** shared theme/navigation and mock-driven screens; state/transport contracts and tests; gateway integration and real Wokwi acceptance; Android APK/LAN and native source; personalization; physical hardware and BLE. UI foundation and local gateway implementation are complete; live Windows/Wokwi acceptance is next. No native or hardware support is claimed until validated.

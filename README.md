@@ -6,7 +6,7 @@ MeowPod is an ESP32-C3 music display with three animated cats. V0.7 mirrors the 
 
 **Tested in Windows and Wokwi.** The color hardware target compiles. Physical ST7789 operation, BLE and Android support are still future work.
 
-**In development on beta:** V0.8 companion app UI foundation (local demo only); browser-to-Wokwi gateway testing is next. See the [development roadmap](ROADMAP.md) for the completed milestones, revised plan and acceptance criteria.
+**In development on beta:** V0.8 companion app and local browser-to-Wokwi gateway implemented; live Windows/Wokwi acceptance pending. See the [development roadmap](ROADMAP.md) for the completed milestones, revised plan and acceptance criteria.
 
 ## Companion app (V0.8 development)
 
@@ -18,7 +18,15 @@ npm ci
 npm run web
 ```
 
-Open the URL printed in the terminal. Try the local demo, dark/light themes, music preview, and cat previews. It does not yet communicate with Wokwi or physical hardware. See the [companion README](companion/README.md) for all app commands and tests. The V0.7 firmware workflow below is unchanged.
+Open http://localhost:8081. The local demo remains available. To connect the app to Wokwi, stop the standalone Windows bridge and serial tester, start Wokwi, then run in a second Command Prompt at the root:
+
+```bat
+cd /d C:\MeowPod
+python -m pip install -r tools/requirements-v0.8-gateway.txt
+python tools/meowpod_gateway.py --verbose
+```
+
+Copy the gateway pairing code from the terminal into Home → Set up connection → Pairing code. Click Connect gateway. Wait for both Gateway connected and MeowLink handshake verified. The browser can mirror Windows media and select Cats/Music; physical Android/BLE support remains deferred. Keep the gateway and Metro running. See the [companion README](companion/README.md#live-windows--wokwi-connection) for flags, commands and troubleshooting. The V0.7 standalone firmware/bridge workflow below is unchanged.
 
 ## Everyday start
 
@@ -46,7 +54,7 @@ Stop the bridge with **Ctrl+C**. Only one client can own `rfc2217://localhost:40
 | I want to… | Go to |
 | --- | --- |
 | Install, clone or update | [Setup](#setup) |
-| Run or test the V0.8 app | [Companion README](companion/README.md) |
+| Run or test the V0.8 app and gateway | [Companion README](companion/README.md) |
 | Select a music service, app or port | [Windows bridge](#windows-bridge) |
 | Load a song or test a cover manually | [Serial tester](#serial-tester) |
 | Check ACKs, logs, caching or packet loss | [Diagnostics and recovery](#diagnostics-and-recovery) |
@@ -87,11 +95,11 @@ For stable development use `git switch main` and `git pull --ff-only origin main
 python --version
 python -m venv .venv
 .venv\Scripts\activate.bat
-python -m pip install -r tools/requirements-v0.7-windows.txt
+python -m pip install -r tools/requirements-v0.8-gateway.txt
 python -m unittest discover -s tools -p "test_*.py"
 ```
 
-PowerShell activation uses `.\.venv\Scripts\Activate.ps1`. Use `deactivate` to exit. If `code .` is unavailable, use **File → Open Folder** in VS Code. The Windows requirements include the shared Pillow and PySerial dependencies. For manual serial testing, asset tools and non-Windows CI, the shared file alone is enough.
+PowerShell activation uses `.\.venv\Scripts\Activate.ps1`. Use `deactivate` to exit. If `code .` is unavailable, use **File → Open Folder** in VS Code. The beta gateway requirements include the Windows requirements, PySerial, Pillow and websockets. At the stable v0.7 tag install tools/requirements-v0.7-windows.txt instead. For manual serial testing, asset conversion and native codec tests alone, the original shared file is enough.
 
 ```bat
 python -m pip install -r tools/requirements-v0.6.txt
@@ -296,10 +304,12 @@ pio run -e color_hw -t upload --upload-port COM3
 
 ## Tests
 
-From the project root, the first line runs all Python tests. Use the other lines to isolate a suite. The release passed 70 tests and eight CI jobs. Recovery tests deliberately print missing ACK, omitted packet and reconnect messages. Check the final `OK` or failure summary.
+From the project root, install the gateway requirements on beta, then run all Python tests or isolate a suite. The release passed 70 tests and eight CI jobs. Recovery tests deliberately print missing ACK, omitted packet and reconnect messages. Check the final `OK` or failure summary.
 
 ```bat
+python -m pip install -r tools/requirements-v0.8-gateway.txt
 python -m unittest discover -s tools -p "test_*.py"
+python -m unittest discover -s tools -p "test_gateway.py" -v
 python -m unittest discover -s tools -p "test_windows_bridge.py" -v
 python -m unittest discover -s tools -p "test_meowpod_serial.py" -v
 python -m unittest discover -s tools -p "test_protocol_resume.py" -v

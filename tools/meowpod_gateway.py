@@ -1,0 +1,369 @@
+"""V0.8 local companion gateway: Windows media -> MeowLink + authenticated web preview."""
+import argparse
+import asyncio
+import base64
+from concurrent.futures import Future
+import io
+import json
+from pathlib import Path
+import secrets
+import struct
+import sys
+import threading
+import time
+
+from PIL import Image
+from websockets.asyncio.server import serve
+from websockets.exceptions import ConnectionClosed
+
+from meowpod_serial import Cmd, FEATURE_VIEW, Link, ProtocolError, SERVICES, Session
+from meowpod_windows import Latest, Mirror, WindowsSource, observe
+
+PORT = 8765
+ORIGINS = ("http://localhost:8081", "http://127.0.0.1:8081")
+PROVIDERS = {value: key for key, value in SERVICES.items()}
+
+
+class GatewayState:
+    """Thread-safe latest acknowledgments; no queued media or speculative device view."""
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.connected = False
+        self.error = "Waiting for MeowLink"
+        self.mode = None
+        self.track = self.art = self.displayed = None
+        self.art_state = "pending"
+        self.window = None
+        self.command = None
+        self.generation = 0
+        self.source_status = "waiting"
+
+    def link_status(self, connected, error="", window=None):
+        with self.lock:
+            self.generation += 1
+            self.connected, self.error, self.window = connected, error, window
+            self.mode = self.track = self.art = self.displayed = None
+            self.art_state = "pending"
+            if self.command is not None:
+                _, future = self.command
+                self.command = None
+                if future.set_running_or_notify_cancel():
+                    future.set_result((False, "Device connection changed"))
+
+    def submit(self, mode):
+        future = Future()
+        with self.lock:
+            if not self.connected or self.command is not None:
+                future.set_result((False, "Device unavailable or command already queued"))
+            else:
+                self.command = (mode, future)
+        return future
+
+    def apply(self, session):
+        """Only the serial worker calls this, including between artwork batches."""
+        with self.lock:
+            command = self.command
+            self.command = None
+        if command is None:
+            return
+        mode, future = command
+        if not future.set_running_or_notify_cancel():
+            return
+        try:
+            session.view(mode == "music")
+        except (OSError, TimeoutError, ProtocolError):
+            with self.lock:
+                self.mode = None
+            future.set_result((False, "Mode ACK missing or rejected"))
+            raise
+        with self.lock:
+            self.mode = mode
+        future.set_result((True, "Mode acknowledged"))
+
+    def snapshot(self, media):
+        with self.lock:
+            matched = bool(media and self.track == media.track_id and self.art == media.art[0])
+            return {
+                "connected": self.connected, "error": self.error,
+                "mode": self.mode, "generation": self.generation, "window": self.window,
+                "metadataAck": self.connected and matched,
+                "artwork": self.art_state if self.connected and matched else "pending",
+                "displayed": bool(self.connected and matched and self.displayed == (self.track, self.art)),
+            }
+
+
+class GatewayLink(Link):
+    """Observe successful existing protocol operations, not a second serial client."""
+    def __init__(self, state, *args):
+        super().__init__(*args)
+        self.gateway = state
+
+    def exchange(self, commands, timeout=12):
+        try:
+            replies = super().exchange(commands, timeout)
+            with self.gateway.lock:
+                self.gateway.window = self.window
+                for (cmd, payload), reply in zip(commands, replies):
+                    if cmd == Cmd.TRACK:
+                        track, art = struct.unpack_from("<II", payload)
+                        same_art = self.gateway.art == art
+                        if (track, art) != (self.gateway.track, self.gateway.art):
+                            self.gateway.displayed = None
+                        self.gateway.track, self.gateway.art = track, art
+                        if not art:
+                            self.gateway.art_state = "missing"
+                        elif reply == "CACHED":
+                            self.gateway.art_state = "cached"
+                        elif not same_art or self.gateway.art_state != "transferring":
+                            self.gateway.art_state = "pending"
+            return replies
+        finally:
+            # Events may arrive during other ACKs. Never equate ART_READY with display.
+            with self.gateway.lock:
+                for event in self.events:
+                    fields = event.split()
+                    if len(fields) == 3 and fields[0] == "ART_DISPLAYED":
+                        try:
+                            self.gateway.displayed = (int(fields[2]), int(fields[1]))  # wire: artId trackId
+                        except ValueError:
+                            pass
+                self.events.clear()
+
+    def upload(self, art_id, raw, **kwargs):
+        with self.gateway.lock:
+            self.gateway.art_state = "transferring"
+        try:
+            uploaded = super().upload(art_id, raw, **kwargs)
+        except Exception:
+            with self.gateway.lock:
+                self.gateway.art_state = "pending"
+            raise
+        with self.gateway.lock:
+            self.gateway.art_state = "verified" if uploaded else "cached"
+            self.gateway.window = self.window
+        return uploaded
+
+
+class GatewayMirror(Mirror):
+    def __init__(self, link, latest, stop, state, session):
+        super().__init__(link, latest, stop)
+        self.gateway, self.session = state, session
+
+    def checkpoint(self, art_id):
+        super().checkpoint(art_id)
+        self.gateway.apply(self.session)
+
+    def pump(self):
+        self.gateway.apply(self.session)
+        super().pump()
+        with self.gateway.lock:
+            self.gateway.window = self.link.window
+
+
+def serial_worker(args, latest, stop, state, make_link=GatewayLink):
+    delay = 1
+    with (args.log_file.open("a", encoding="utf-8") if args.verbose else io.StringIO()) as log:
+        while not stop.is_set():
+            link = None
+            try:
+                link = make_link(state, args.port, args.verbose, log)
+                link.seq = secrets.randbelow(65536)
+                link.window_limit = args.window
+                session = Session(link)
+                session.hello()
+                if not link.features & FEATURE_VIEW:
+                    raise ProtocolError("Gateway requires V0.6.5 or newer")
+                state.link_status(True, window=link.window)
+                print("MeowPod connected.", flush=True)
+                mirror = GatewayMirror(link, latest, stop, state, session)
+                while not stop.is_set():
+                    mirror.pump()
+                    delay = 1
+                    stop.wait(.1)
+            except (OSError, TimeoutError, ProtocolError) as exc:
+                state.link_status(False, str(exc)[:240])
+                print(f"Link unavailable: {exc}; retrying in {delay}s.", flush=True)
+            finally:
+                state.link_status(False, state.error or "Serial disconnected")
+                if link is not None:
+                    try:
+                        link.close()
+                    except OSError:
+                        pass
+            if stop.wait(delay):
+                break
+            delay = min(8, delay * 2)
+
+
+def encode_cover(raw):
+    """Use the same 160x160 RGB565 image as firmware; no new device transfer."""
+    rgb = bytearray()
+    for (pixel,) in struct.iter_unpack("<H", raw):
+        rgb.extend(((pixel >> 11) * 255 // 31, (pixel >> 5 & 63) * 255 // 63,
+                    (pixel & 31) * 255 // 31))
+    buffer = io.BytesIO()
+    Image.frombytes("RGB", (160, 160), bytes(rgb)).save(buffer, format="JPEG", quality=85)
+    return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+class SnapshotEncoder:
+    def __init__(self):
+        self.cover_id = None
+        self.cover = None
+
+    def snapshot(self, latest, state):
+        media = latest.get()
+        info = None
+        if media:
+            art_id, _, raw = media.art
+            info = {
+                "trackId": media.track_id, "title": media.title[:256], "artist": media.artist[:256],
+                "provider": PROVIDERS.get(media.service, "other"), "source": media.source[:256],
+                "duration": media.duration / 1000 if media.duration else None,
+                "position": media.current(time.monotonic()) / 1000, "playing": media.playing,
+                "artId": art_id,
+            }
+            if art_id and art_id != self.cover_id:
+                self.cover = encode_cover(raw)
+                self.cover_id = art_id
+                info["cover"] = self.cover
+        if not media or not media.art[0]:
+            self.cover_id = self.cover = None
+        return {"type": "snapshot", "media": info, "sourceStatus": state.source_status,
+                "device": state.snapshot(media)}
+
+
+def message(raw):
+    if not isinstance(raw, str):
+        raise ValueError("Text JSON required")
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("Object required")
+    return data
+
+
+class Gateway:
+    def __init__(self, latest, state, token):
+        self.latest, self.state, self.token = latest, state, token
+        self.active = False
+
+    async def handle(self, ws):
+        if ws.request.path != "/":
+            await ws.close(1008, "Invalid endpoint")
+            return
+        # One authenticated browser; auth required before any media or commands.
+        try:
+            auth = message(await asyncio.wait_for(ws.recv(), 5))
+            if (set(auth) != {"type", "token"} or auth["type"] != "auth"
+                    or not isinstance(auth["token"], str)
+                    or not secrets.compare_digest(auth["token"].encode(), self.token.encode())):
+                raise ValueError("Invalid pairing code")
+        except (ValueError, TimeoutError):
+            await ws.close(1008, "Invalid pairing code")
+            return
+        except ConnectionClosed:
+            return
+        if self.active:
+            await ws.close(1008, "One browser at a time")
+            return
+        self.active = True
+        tasks = []
+        try:
+            await ws.send(json.dumps({"type": "ready", "version": 1}))
+            tasks = [asyncio.create_task(self.publish(ws)), asyncio.create_task(self.receive(ws))]
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        except ConnectionClosed:
+            pass
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            self.active = False
+
+    async def publish(self, ws):
+        encoder = SnapshotEncoder()
+        while True:
+            await ws.send(json.dumps(encoder.snapshot(self.latest, self.state), ensure_ascii=False))
+            await asyncio.sleep(.5)
+
+    async def receive(self, ws):
+        while True:
+            try:
+                data = message(await ws.recv())
+                if (set(data) != {"type", "id", "mode"} or data["type"] != "set_view"
+                        or type(data["id"]) is not int or not 1 <= data["id"] <= 2**31-1
+                        or data["mode"] not in ("cats", "music")):
+                    raise ValueError("Unsupported command")
+            except ValueError:
+                await ws.close(1008, "Unsupported command")
+                return
+            future = self.state.submit(data["mode"])
+            try:
+                ok, detail = await asyncio.wait_for(asyncio.wrap_future(future), 30)
+            except TimeoutError:
+                ok, detail = False, "Mode ACK not received; actual view unknown"
+            await ws.send(json.dumps({"type": "result", "id": data["id"], "ok": ok, "detail": detail}))
+
+
+class ObservedSource:
+    """Report source availability separately without changing V0.7 observe/freeze behavior."""
+    def __init__(self, source, state):
+        self.source, self.state = source, state
+
+    async def poll(self, publish):
+        try:
+            present = await self.source.poll(publish)
+        except (OSError, RuntimeError, TimeoutError):
+            self.state.source_status = "unavailable"
+            raise
+        self.state.source_status = "active" if present else "waiting"
+        return present
+
+    def reset(self):
+        self.source.reset()
+
+
+async def run(args, source, token):
+    latest, state, stop = Latest(), GatewayState(), threading.Event()
+    gateway = Gateway(latest, state, token)
+    # Start listening before touching the serial port, so a port collision fails safely.
+    async with serve(gateway.handle, "127.0.0.1", PORT, origins=ORIGINS,
+                     max_size=1024, max_queue=2, compression=None, open_timeout=5):
+        print(f"Gateway: ws://127.0.0.1:{PORT} | Pairing code: {token}", flush=True)
+        worker = threading.Thread(target=serial_worker, args=(args, latest, stop, state), daemon=True)
+        worker.start()
+        try:
+            await observe(ObservedSource(source, state), latest)
+        finally:
+            stop.set()
+            await asyncio.to_thread(worker.join, 3)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", default="rfc2217://localhost:4000")
+    parser.add_argument("--window", type=int, choices=(1, 2, 4), default=4)
+    parser.add_argument("--service", choices=("auto", *SERVICES), default="auto")
+    parser.add_argument("--source", help="Optional Windows source application ID substring")
+    parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--log-file", type=Path, default=Path("meowpod-gateway.log"))
+    args = parser.parse_args()
+    if sys.platform != "win32":
+        parser.error("Live media gateway requires Windows 10/11.")
+    try:
+        source = WindowsSource(args.service, args.source)
+        if args.verbose:
+            with args.log_file.open("a", encoding="utf-8"):
+                pass
+    except (ImportError, OSError) as exc:
+        parser.error(str(exc))
+    try:
+        asyncio.run(run(args, source, secrets.token_urlsafe(24)))
+    except KeyboardInterrupt:
+        pass
+    except OSError as exc:
+        parser.error(f"Cannot start loopback gateway: {exc}")
+
+
+if __name__ == "__main__":
+    main()

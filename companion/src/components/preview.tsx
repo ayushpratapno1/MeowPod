@@ -22,7 +22,7 @@ export function CatArt({ id, animated = true }: { id: CatId; animated?: boolean 
 export function Artwork({ media }: { media: MediaSnapshot | null }) {
   const { colors } = useApp();
   return <View style={{ width:'100%', aspectRatio:1, borderRadius:16, overflow:'hidden', backgroundColor:colors.elevated, justifyContent:'center', alignItems:'center' }}>
-    {media?.artwork === 'sample' ? <Image source={cover} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityLabel="Sample Iraaday album art" /> : <Music2 size={54} color={colors.secondary} />}
+    {media?.artwork === 'sample' ? <Image source={cover} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityLabel="Sample Iraaday album art" /> : media?.artwork === 'live' && media.cover ? <Image source={{uri:media.cover}} recyclingKey={media.cover} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityLabel="Current album artwork"/> : <Music2 size={54} color={colors.secondary} />}
   </View>;
 }
 
@@ -62,8 +62,9 @@ export function Progress({ media, compact = false }: { media: MediaSnapshot | nu
   </View>;
 }
 export function PodPreview({ width = 216 }: { width?: number }) {
-  const { device, colors } = useApp();
-  const music = device.demo && device.mode === 'music';
+  const { device, colors, gateway } = useApp();
+  const music = device.mode === 'music';
+  const linked = gateway.snapshot?.device.connected;
   return <View accessible accessibilityLabel="Illustrative MeowPod display preview, not a live screenshot" style={{alignItems:'center', gap:10}}>
     <View style={{ width, alignItems:'center' }}>
       <View style={{width:30,height:13,borderWidth:4,borderColor:'#55555F',borderRadius:10,marginBottom:-1}}/>
@@ -79,6 +80,6 @@ export function PodPreview({ width = 216 }: { width?: number }) {
         <View style={{width:32,height:3,borderRadius:2,backgroundColor:'#71717A',position:'absolute',bottom:3,alignSelf:'center'}}/>
       </View>
     </View>
-    <Row style={{gap:5}}><Cat size={14} color={colors.secondary}/><Txt kind="small" tone="muted">{device.demo ? 'Demo display preview' : 'Illustrative preview'}</Txt></Row>
+    <Row style={{gap:5}}><Cat size={14} color={colors.secondary}/><Txt kind="small" tone="muted">{device.demo ? 'Demo display preview' : linked ? device.mode ? 'Last acknowledged mode · illustrative' : 'Actual Pod mode unknown · illustrative' : 'Illustrative preview'}</Txt></Row>
   </View>;
 }

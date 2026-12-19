@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode, type ComponentRef } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { usePathname, useRouter, type Href } from 'expo-router';
-import { Cat, House, Music2, Palette, Settings, WifiOff, FlaskConical } from 'lucide-react-native';
+import { Cat, House, Music2, Palette, Settings, WifiOff, Wifi, FlaskConical } from 'lucide-react-native';
 import { useApp } from '../store/context';
 import { Row, Txt, Status } from './ui';
 
@@ -14,9 +14,11 @@ const tabs = [
 ] as const;
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { colors, device } = useApp();
+  const { colors, device, gateway } = useApp();
   const { width } = useWindowDimensions();
   const wide = width >= 900;
+  const linked=!!gateway.snapshot?.device.connected;
+  const status=device.demo?'Demo · no device':linked?'Pod connected':gateway.phase==='connected'?'Gateway only':gateway.phase==='connecting'?'Connecting…':gateway.phase==='retrying'?'Reconnecting…':'Disconnected';
   const router = useRouter();
   const pathname = usePathname();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -41,7 +43,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {nav}
         <View style={{flex:1}}/>
         <View style={{padding:22,gap:9}}>
-          <Status tone={device.demo?'accent':'muted'} label={device.demo?'Demo active':'Pod disconnected'}/>
+          <Status tone={device.demo?'accent':linked?'success':'muted'} label={device.demo?'Demo active':linked?'Pod connected':gateway.phase==='connected'?'Waiting for Pod':'Pod disconnected'}/>
           <Txt kind="small" tone="muted">Companion · V0.8 development</Txt>
         </View>
       </View>}
@@ -52,8 +54,8 @@ export function Shell({ children }: { children: ReactNode }) {
             <Txt kind={wide?'label':'heading'}>{wide?'Companion':'MeowPod'}</Txt>
           </Row>
           <Row style={{gap:6}}>
-            {device.demo ? <FlaskConical color={colors.accent} size={17}/> : <WifiOff color={colors.secondary} size={17}/>}
-            <Txt kind="small" tone={device.demo?'accent':'muted'}>{device.demo?'Demo · no device':'Disconnected'}</Txt>
+            {device.demo ? <FlaskConical color={colors.accent} size={17}/> : linked ? <Wifi color={colors.success} size={17}/> : <WifiOff color={colors.secondary} size={17}/>}
+            <Txt kind="small" tone={device.demo?'accent':linked?'success':'muted'}>{status}</Txt>
           </Row>
         </View>
         <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{flexGrow:1,paddingHorizontal:wide?32:16,paddingTop:wide?30:22,paddingBottom:32}}>
