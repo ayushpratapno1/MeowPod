@@ -1,6 +1,6 @@
 # MeowPod V0.7 documentation
 
-[Everyday start](../README.md#everyday-start) · [Stable release](https://github.com/ayushpratapno1/MeowPod/releases/tag/v0.7) · [Roadmap](../ROADMAP.md) · [Release history](../CHANGELOG.md)
+[Everyday start](../README.md#everyday-start) · [Stable release](https://github.com/ayushpratapno1/MeowPod/releases/tag/v0.7) · [Roadmap](../ROADMAP.md) · [Companion UI plan](companion-ui.md) · [Release history](../CHANGELOG.md)
 
 The [living development roadmap](../ROADMAP.md) is the source for completed milestones and future planning. The commands below describe the implemented V0.7 baseline.
 

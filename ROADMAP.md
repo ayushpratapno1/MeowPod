@@ -2,7 +2,7 @@
 
 [Current stable release (v0.7)](https://github.com/ayushpratapno1/MeowPod/releases/tag/v0.7) · [Getting started and commands](README.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**Current status:** V0.7 is the stable Windows + Wokwi baseline. V0.8 planning is approved; companion app implementation has not begun. This is the living plan for the development branch (`beta`), not a release announcement. Future version numbers are milestone targets, not promises or dates.
+**Current status:** V0.7 is the stable Windows + Wokwi baseline. V0.8 planning is approved; the companion visual style is selected and the [screen specification](docs/companion-ui.md) is ready for review. App implementation has not begun. This is the living plan for the development branch (`beta`), not a release announcement. Future version numbers are milestone targets, not promises or dates.
 
 ## Product direction and scope
 
@@ -69,7 +69,8 @@ Proposed stack: React Native, Expo, TypeScript and React Native Web. Use a local
 
 Planned work:
 
-- [ ] Agree on app layout, navigation, Now Playing, device connection/status and Cat/Music controls before building screens.
+- [x] Select hybrid premium/playful styling, dark/light themes and lavender accent.
+- [ ] Review and approve the [four-screen UI and interaction specification](docs/companion-ui.md) before building screens.
 - [ ] Create the app project and a documented web development workflow.
 - [ ] Separate the UI, media-source adapter, shared application state and transport adapter. Use mocks for independent UI testing.
 - [ ] Implement a local-only gateway that owns the serial connection to Wokwi and shares live Windows playback and artwork state with the browser.
