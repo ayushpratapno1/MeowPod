@@ -52,7 +52,7 @@ export function Progress({ media, compact = false }: { media: MediaSnapshot | nu
   d += ` L ${x.toFixed(1)} ${center}`;
   return <View accessibilityLabel={`Elapsed ${timeLabel(media?.position ?? null)}, duration ${timeLabel(media?.duration ?? null)}`} style={{ gap:4 }}>
     <Svg width="100%" height={compact ? 14 : screen < 420 ? 25 : 29} viewBox="0 0 240 24" preserveAspectRatio="none">
-      <Line x1={x0} x2={x1} y1={center} y2={center} stroke={colors.border} strokeWidth="2" strokeLinecap="round"/>
+      <Line x1={known ? x : x0} x2={x1} y1={center} y2={center} stroke={colors.border} strokeWidth="2" strokeLinecap="round"/>
       {known && <><Path d={d} stroke={colors.accent} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" fill="none"/><Circle cx={x} cy={center} r="3.5" fill={colors.accent}/></>}
     </Svg>
     <Row style={{justifyContent:'space-between'}}>
