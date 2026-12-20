@@ -32,6 +32,7 @@ class GatewayState:
         self.error = "Waiting for MeowLink"
         self.mode = None
         self.track = self.art = self.displayed = None
+        self.acked_duration = None
         self.art_state = "pending"
         self.window = None
         self.command = None
@@ -43,6 +44,7 @@ class GatewayState:
             self.generation += 1
             self.connected, self.error, self.window = connected, error, window
             self.mode = self.track = self.art = self.displayed = None
+            self.acked_duration = None
             self.art_state = "pending"
             if self.command is not None:
                 _, future = self.command
@@ -82,13 +84,15 @@ class GatewayState:
 
     def snapshot(self, media):
         with self.lock:
-            matched = bool(media and self.track == media.track_id and self.art == media.art[0])
+            # A duration correction needs another TRACK ACK but keeps the same cover.
+            art_matches = bool(self.connected and media and self.track == media.track_id
+                               and self.art == media.art[0])
             return {
                 "connected": self.connected, "error": self.error,
                 "mode": self.mode, "generation": self.generation, "window": self.window,
-                "metadataAck": self.connected and matched,
-                "artwork": self.art_state if self.connected and matched else "pending",
-                "displayed": bool(self.connected and matched and self.displayed == (self.track, self.art)),
+                "metadataAck": art_matches and self.acked_duration == media.duration,
+                "artwork": self.art_state if art_matches else "pending",
+                "displayed": art_matches and self.displayed == (self.track, self.art),
             }
 
 
@@ -105,11 +109,12 @@ class GatewayLink(Link):
                 self.gateway.window = self.window
                 for (cmd, payload), reply in zip(commands, replies):
                     if cmd == Cmd.TRACK:
-                        track, art = struct.unpack_from("<II", payload)
+                        track, art, duration = struct.unpack_from("<III", payload)
                         same_art = self.gateway.art == art
                         if (track, art) != (self.gateway.track, self.gateway.art):
                             self.gateway.displayed = None
                         self.gateway.track, self.gateway.art = track, art
+                        self.gateway.acked_duration = duration
                         if not art:
                             self.gateway.art_state = "missing"
                         elif reply == "CACHED":

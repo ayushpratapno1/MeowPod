@@ -84,6 +84,7 @@ class StateTests(unittest.TestCase):
     def test_ack_status_cannot_leak_to_new_track(self):
         m = media()
         self.state.track, self.state.art = m.track_id, m.art[0]
+        self.state.acked_duration = m.duration
         self.state.art_state = "verified"
         self.state.displayed = (m.track_id, m.art[0])
         self.assertTrue(self.state.snapshot(m)["displayed"])
@@ -96,7 +97,7 @@ class StateTests(unittest.TestCase):
     def test_link_observes_only_successful_acks_and_events(self, serial):
         link = GatewayLink(self.state, "COM1")
         m = media()
-        payload = struct.pack("<II", m.track_id, m.art[0])
+        payload = struct.pack("<III", m.track_id, m.art[0], m.duration)
         serial.return_value.read_until.side_effect = [
             b"MP ACK 1 OK TRACK\n",
             f"MP EVENT ART_DISPLAYED {m.art[0]} {m.track_id}\n".encode(),
@@ -108,6 +109,37 @@ class StateTests(unittest.TestCase):
         link.request(Cmd.PING)
         self.assertTrue(self.state.snapshot(m)["displayed"])
         link.close()
+
+    @patch("serial.serial_for_url")
+    def test_duration_correction_needs_its_own_track_ack(self, serial):
+        link = GatewayLink(self.state, "COM1")
+        self.addCleanup(link.close)
+        mirror = GatewayMirror(link, Latest(), threading.Event(), self.state, Mock())
+        original = media(duration=0)
+        corrected = replace(original, duration=200000)
+        serial.return_value.read_until.side_effect = [
+            b"MP ACK 1 OK CACHED\n",
+            f"MP EVENT ART_DISPLAYED {original.art[0]} {original.track_id}\n".encode(),
+            b"MP ACK 2 OK DONE\n",
+            b"MP ACK 3 ERR TRACK\n",
+            b"MP ACK 4 OK CACHED\n",
+        ]
+        mirror.send_track(original)
+        self.assertTrue(self.state.snapshot(original)["metadataAck"])
+        link.request(Cmd.PING)
+        pending = self.state.snapshot(corrected)
+        self.assertFalse(pending["metadataAck"])
+        self.assertEqual(pending["artwork"], "cached")
+        self.assertTrue(pending["displayed"])
+        with self.assertRaises(ProtocolError):
+            mirror.send_track(corrected)
+        self.assertFalse(self.state.snapshot(corrected)["metadataAck"])
+        mirror.send_track(corrected)
+        self.assertTrue(self.state.snapshot(replace(corrected, position=12000, playing=True))["metadataAck"])
+        self.assertFalse(self.state.snapshot(original)["metadataAck"])
+        self.state.link_status(False)
+        self.state.link_status(True)
+        self.assertFalse(self.state.snapshot(corrected)["metadataAck"])
 
     def test_mode_during_artwork_checkpoint(self):
         latest = Latest()

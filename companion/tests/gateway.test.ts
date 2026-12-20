@@ -20,6 +20,16 @@ test('live time preserves pause and unknown duration',()=>{
   assert.equal(p?.media?.duration,null);
   assert.equal(p?.media?.position,12);
 });
+test('gateway text limits count Unicode code points like Python',()=>{
+  const title = 'a'.repeat(255) + '🎵';
+  const artist = '🎸'.repeat(256);
+  const media = {...source, title, artist, source: title};
+  const snapshot = parseSnapshot({...packet, media, device:{...packet.device, error:'🎧'.repeat(240)}},null);
+  assert.equal(snapshot?.media?.title,title);
+  assert.equal(snapshot?.media?.artist,artist);
+  assert.equal(parseSnapshot({...packet, media:{...source, title:title+'a'}},null),null);
+  assert.equal(parseSnapshot({...packet, media:{...source, artist:'a'.repeat(257)}},null),null);
+});
 test('invalid snapshot rejected and untrusted cover URL ignored',()=>{
   assert.equal(parseSnapshot({...packet,media:{...source,position:-1}},null),null);
   assert.equal(parseSnapshot({...packet,device:{...packet.device,mode:'image'}},null),null);

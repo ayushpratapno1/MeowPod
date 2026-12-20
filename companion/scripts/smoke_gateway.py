@@ -30,6 +30,7 @@ latest.publish(original)
 state.link_status(True, window=4)
 state.source_status = "active"
 state.track, state.art = original.track_id, original.art[0]
+state.acked_duration = original.duration
 state.art_state = "verified"
 stop, ready, drop = Event(), Event(), Event()
 
@@ -89,11 +90,20 @@ try:
         page.get_by_role("tab", name="Music", exact=True).click()
         expect(page.get_by_text("Synchronization", exact=True)).to_be_visible()
         expect(page.get_by_text("Gateway test track", exact=True)).to_be_visible()
+        expect(page.get_by_text("Track ACK received", exact=True)).to_be_visible()
         expect(page.get_by_text("Verified on Pod", exact=True)).to_be_visible()
         expect(page.get_by_text("Paused", exact=True)).to_be_visible()
         expect(page.get_by_text("Source cover ready", exact=True)).to_be_visible()
-        latest.publish(replace(original, title="New track", art=(0, 0, b""), playing=True, position=0, anchor=time.monotonic()))
-        expect(page.get_by_text("New track", exact=True)).to_be_visible()
+        corrected = replace(original, duration=210000)
+        latest.publish(corrected)
+        expect(page.get_by_text("Source track received", exact=True)).to_be_visible()
+        expect(page.get_by_text("Verified on Pod", exact=True)).to_be_visible()
+        with state.lock:
+            state.acked_duration = corrected.duration
+        expect(page.get_by_text("Track ACK received", exact=True)).to_be_visible()
+        new_title = "🎵" * 256
+        latest.publish(replace(original, title=new_title, art=(0, 0, b""), playing=True, position=0, anchor=time.monotonic()))
+        expect(page.get_by_text(new_title, exact=True)).to_be_visible()
         expect(page.get_by_text("Unavailable", exact=True)).to_be_visible()
         expect(page.get_by_text("Awaiting ACK", exact=True)).to_be_visible()
         state.link_status(False, "Simulator stopped")

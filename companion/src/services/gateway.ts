@@ -22,7 +22,12 @@ function uint(x: unknown): x is number {
 function seconds(x: unknown): x is number {
   return typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 86400;
 }
-function str(x: unknown): x is string { return typeof x === 'string' && x.length <= 256; }
+const MAX_TEXT_POINTS = 256;
+function str(x: unknown): x is string {
+  // Python slices by Unicode code point. Each takes one or two UTF-16 units here.
+  if (typeof x !== 'string' || x.length > 2 * MAX_TEXT_POINTS) return false;
+  return x.length <= MAX_TEXT_POINTS || Array.from(x).length <= MAX_TEXT_POINTS;
+}
 
 /** Reject invalid data and only reuse a cover when the exact artwork ID matches. */
 export function parseSnapshot(value: unknown, previous: GatewaySnapshot | null): GatewaySnapshot | null {
