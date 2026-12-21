@@ -134,7 +134,7 @@ jobs:
           java-version: '21'
       - name: Install SDK and app dependencies
         run: |
-          sdkmanager 'platforms;android-37' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
           npm ci
       - name: Check companion
         run: |
