@@ -1,16 +1,16 @@
-# MeowPod · V0.7 Windows Music Companion
+# MeowPod · V0.8 Windows Companion and Wokwi Gateway
 
-[Stable release v0.7](https://github.com/ayushpratapno1/MeowPod/releases/tag/v0.7) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml)
+[V0.8 release notes](CHANGELOG.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml)
 
-MeowPod is an ESP32-C3 music display with three animated cats. V0.7 mirrors the active Windows media session over serial. Keep using your music app for playback. MeowPod shows the title, artist, cover and timestamps. The played portion of the progress bar waves during playback and goes flat on pause.
+MeowPod is an ESP32-C3 music display with three animated cats. MeowPod mirrors the active Windows media session over serial. Keep using your music app for playback. MeowPod shows the title, artist, cover and timestamps. The played portion of the progress bar waves during playback and goes flat on pause.
 
 **Tested in Windows and Wokwi.** The color hardware target compiles. Physical ST7789 operation, BLE and Android support are still future work.
 
-**In development on beta:** V0.8 companion app and local browser-to-Wokwi gateway implemented; live Windows/Wokwi acceptance pending. See the [development roadmap](ROADMAP.md) for the completed milestones, revised plan and acceptance criteria.
+**V0.8 stable** adds a browser companion and local Windows gateway. Keep Wokwi visible during uploads. If acknowledgements time out, try `python tools/meowpod_gateway.py --window 2 --verbose`. The next [milestone](ROADMAP.md) is Android APK testing.
 
-## Companion app (V0.8 development)
+## Companion app (V0.8)
 
-The [companion project](companion/README.md) is a separate Expo/React Native app. Use Node.js 24 LTS. After updating `beta`, run the following from Command Prompt:
+The [companion project](companion/README.md) is a separate Expo/React Native app. Use Node.js 24 LTS. After updating `main`, run the following from Command Prompt:
 
 ```bat
 cd /d C:\MeowPod\companion
@@ -87,7 +87,7 @@ git switch beta
 git pull --ff-only origin beta
 ```
 
-For stable development use `git switch main` and `git pull --ff-only origin main` instead. To reproduce the exact release, use `git switch --detach v0.7` after fetching tags. Return with `git switch beta` before editing.
+For stable development use `git switch main` and `git pull --ff-only origin main` instead. To reproduce the exact release, use `git switch --detach v0.8` after fetching tags. Return with `git switch beta` before editing.
 
 **Python setup** from the repository root. A dedicated virtual environment is optional. If you use one, activate it in each new terminal.
 
@@ -99,7 +99,7 @@ python -m pip install -r tools/requirements-v0.8-gateway.txt
 python -m unittest discover -s tools -p "test_*.py"
 ```
 
-PowerShell activation uses `.\.venv\Scripts\Activate.ps1`. Use `deactivate` to exit. If `code .` is unavailable, use **File → Open Folder** in VS Code. The beta gateway requirements include the Windows requirements, PySerial, Pillow and websockets. At the stable v0.7 tag install tools/requirements-v0.7-windows.txt instead. For manual serial testing, asset conversion and native codec tests alone, the original shared file is enough.
+PowerShell activation uses `.\.venv\Scripts\Activate.ps1`. Use `deactivate` to exit. If `code .` is unavailable, use **File → Open Folder** in VS Code. The V0.8 gateway requirements include the Windows requirements, PySerial, Pillow and websockets. At the older v0.7 tag install tools/requirements-v0.7-windows.txt instead. For manual serial testing, asset conversion and native codec tests alone, the original shared file is enough.
 
 ```bat
 python -m pip install -r tools/requirements-v0.6.txt
@@ -304,7 +304,7 @@ pio run -e color_hw -t upload --upload-port COM3
 
 ## Tests
 
-From the project root, install the gateway requirements on beta, then run all Python tests or isolate a suite. The release passed 70 tests and eight CI jobs. Recovery tests deliberately print missing ACK, omitted packet and reconnect messages. Check the final `OK` or failure summary.
+From the project root, install the gateway requirements for V0.8, then run all Python tests or isolate a suite. The release passed 87 Python tests, 14 companion tests and nine CI jobs. Recovery tests deliberately print missing ACK, omitted packet and reconnect messages. Check the final `OK` or failure summary.
 
 ```bat
 python -m pip install -r tools/requirements-v0.8-gateway.txt
@@ -336,7 +336,7 @@ git fetch origin --tags
 git log --oneline origin/main..origin/beta
 git diff --stat origin/main...origin/beta
 git tag --list
-git show --no-patch v0.7
+git show --no-patch v0.8
 ```
 
 For future merges, annotated tags and GitHub release checks see the [maintainer commands](docs/README.md#release-checklist). The existing `v0.7` tag is already published.

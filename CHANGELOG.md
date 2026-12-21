@@ -1,5 +1,16 @@
 # Changelog
 
+## V0.8 — Windows Companion and Wokwi Gateway
+
+- Pair the browser companion with the local Python gateway to mirror Windows playback, artwork and progress. Switch between Cats and Music with device acknowledgements.
+- Explore the responsive interface with local demos, cat previews, light and dark themes, reduced motion and connection diagnostics.
+- Duration corrections now wait for a matching track acknowledgement. Long titles containing emoji stay connected within the 256-code-point limit.
+- Verified with Windows and Wokwi by the maintainer, plus 87 Python tests, 14 companion tests, browser smoke tests and three firmware builds.
+
+**Known limitation** — Artwork can take tens of seconds. The maintainer observed missed acknowledgements with Wokwi in the background. Keep the simulator visible and try `--window 2` if transfers stall. The default remains 4.
+
+This release covers Windows and the browser companion. Native Android, BLE and physical display validation are still ahead. See the [setup guide](companion/README.md).
+
 ## [V0.7 — Windows Music Companion](https://github.com/ayushpratapno1/MeowPod/releases/tag/v0.7)
 - Read-only Windows Global System Media Transport Controls integration: live title, artist, provider theme, duration, position, playback state and thumbnail.
 - Convert real thumbnails into the existing 160 × 160 RGB565 artwork format; metadata first, CRC-verified cache and safe resume reused.

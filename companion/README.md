@@ -1,8 +1,8 @@
-# MeowPod companion · V0.8 development
+# MeowPod companion · V0.8 stable
 
-This is the V0.8 development companion: React Native + Expo SDK 58 + TypeScript, with Expo Router, Inter, lavender dark/light/system themes, responsive layout, and local demo states. The local gateway now supports Windows media and Wokwi serial integration, with live Windows/Wokwi acceptance pending. No streaming-service account or API key is required.
+This is the V0.8 web companion: React Native + Expo SDK 58 + TypeScript, with Expo Router, Inter, lavender dark/light/system themes, responsive layout, and local demo states. The local gateway now supports Windows media and Wokwi serial integration. No streaming-service account or API key is required.
 
-[UI specification](../docs/companion-ui.md) · [Roadmap](../ROADMAP.md) · [Stable V0.7 tools](../README.md)
+[UI specification](../docs/companion-ui.md) · [Roadmap](../ROADMAP.md) · [Standalone tools](../README.md)
 
 ## Windows setup and browser preview
 
@@ -14,8 +14,8 @@ From Windows Command Prompt:
 cd /d C:\MeowPod
 git status
 git fetch origin
-git switch beta
-git pull --ff-only origin beta
+git switch main
+git pull --ff-only origin main
 cd companion
 npm ci
 npm run web
@@ -128,7 +128,9 @@ Requires Playwright/Chromium as installed above. This checks pairing, device han
 
 ## Scope and next steps
 
-The Python gateway is the sole owner of the simulated MeowLink serial port, using the existing Windows source and transfer recovery. The browser distinguishes source metadata/cover, track ACK, artwork verified/cached, and observed display events; verified artwork need not be visible. V0.7 firmware cannot report physical mode or cat button changes. Local demo is independent. Live Windows/Wokwi regression is required before declaring V0.8 stable.
+The Python gateway is the sole owner of the simulated MeowLink serial port, using the existing Windows source and transfer recovery. The browser distinguishes source metadata/cover, track ACK, artwork verified/cached, and observed display events; verified artwork need not be visible. V0.7 firmware cannot report physical mode or cat button changes. Local demo is independent. The maintainer completed live Windows and Wokwi testing.
+
+**Artwork timing** — All four covers in the two-packet test reached the display without recovery probes. Transfers took 17–33 seconds excluding preparation. One four-packet attempt needed a restart. Missed acknowledgements were reported when Wokwi was hidden. Keep the simulator visible and try `python tools/meowpod_gateway.py --window 2 --verbose` from the repository root if needed. These timings are specific to the simulator setup.
 
 Native Android build/permissions and phone-to-Wokwi LAN validation belong to V0.8.1. Direct BLE still requires real hardware. No firmware/Python bridge behavior is changed by this app foundation.
 
