@@ -1,0 +1,176 @@
+"""Opt-in paired Android -> Wokwi relay. No Windows media or browser access."""
+import argparse
+import asyncio
+import base64
+from datetime import datetime, timedelta, timezone
+import io
+import ipaddress
+import json
+from pathlib import Path
+import secrets
+import ssl
+import tempfile
+import threading
+import time
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from PIL import Image
+from websockets.asyncio.server import serve
+
+from meowpod_gateway import Gateway, GatewayState, message, serial_worker
+from meowpod_serial import MAX_DURATION
+from meowpod_windows import FALLBACK_ART, Latest, Media, ThumbnailCache, service_for
+
+PORT = 8766
+PRIVATE = tuple(map(ipaddress.ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
+
+
+def private_address(value):
+    address = ipaddress.IPv4Address(value)
+    if not any(address in network for network in PRIVATE):
+        raise argparse.ArgumentTypeError("Use the laptop's private Wi-Fi IPv4 address")
+    return address
+
+
+def server_tls(address):
+    """Generate a fresh certificate per run. Its fingerprint is paired out of band."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    now = datetime.now(timezone.utc)
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "MeowPod local")])
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(days=1))
+            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(address)]), critical=False)
+            .sign(key, hashes.SHA256()))
+    pem = serialization.Encoding.PEM
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "host.pem"
+        path.write_bytes(key.private_bytes(pem, serialization.PrivateFormat.PKCS8,
+                                           serialization.NoEncryption()) + cert.public_bytes(pem))
+        context.load_cert_chain(str(path))
+    pin = base64.urlsafe_b64encode(cert.fingerprint(hashes.SHA256())).decode().rstrip("=")
+    return context, pin, cert.public_bytes(pem).decode()
+
+
+def decode_media(value, cache):
+    fields = {"source", "title", "artist", "duration", "position", "playing", "speed", "cover"}
+    if type(value) is not dict or set(value) != fields:
+        raise ValueError("Unexpected track fields")
+    for key in ("source", "title", "artist"):
+        text = value[key]
+        if not isinstance(text, str) or len(text) > 256 or (key != "artist" and not text.strip()):
+            raise ValueError("Bad metadata")
+        text.encode("utf-8")
+    for key in ("duration", "position"):
+        if type(value[key]) is not int or not 0 <= value[key] <= MAX_DURATION:
+            raise ValueError("Bad timeline")
+    speed = value["speed"]
+    if type(value["playing"]) is not bool or type(speed) not in (float, int) or not 0 < speed <= 4:
+        raise ValueError("Bad playback state")
+    art = FALLBACK_ART
+    if value["cover"] is not None:
+        if not isinstance(value["cover"], str) or len(value["cover"]) > 96000:
+            raise ValueError("Invalid thumbnail")
+        raw = base64.b64decode(value["cover"], validate=True)
+        with Image.open(io.BytesIO(raw), formats=["JPEG"]) as image:
+            if image.size != (160, 160):
+                raise ValueError("Wrong thumbnail dimensions")
+        art = cache.convert(raw)
+    source = value["source"]
+    return Media(source, value["title"], value["artist"], "", 0, service_for(source),
+                 value["duration"], min(value["position"], value["duration"] or MAX_DURATION),
+                 value["playing"], time.monotonic(), speed, art)
+
+
+class PhoneGateway(Gateway):
+    """Reuse the single authenticated peer and existing MeowLink ACK semantics."""
+    revision = -1
+
+    def freeze(self):
+        current = self.latest.get()
+        if current and current.playing:
+            self.latest.publish(current.paused(time.monotonic()))
+        self.revision = -1
+
+    async def publish(self, ws):
+        try:
+            while True:
+                state = self.state.snapshot(self.latest.get() if self.revision >= 0 else None)
+                # Avoid disclosing host exception details.
+                state["error"] = "" if state["connected"] else "Waiting for MeowLink"
+                await ws.send(json.dumps({"type": "status", "device": state, "revision": self.revision}))
+                await asyncio.sleep(1)
+        finally:
+            self.freeze()
+
+    async def receive(self, ws):
+        cache = ThumbnailCache(limit=2)
+        command = None
+        try:
+            async for raw in ws:
+                data = message(raw)
+                if data.get("type") == "media":
+                    if (set(data) != {"type", "revision", "media"} or type(data["revision"]) is not int
+                            or not self.revision < data["revision"] < 2**53):
+                        raise ValueError("Invalid revision")
+                    if data["media"] is None:
+                        self.freeze()
+                    else:
+                        media = await asyncio.to_thread(decode_media, data["media"], cache)
+                        self.latest.publish(media)
+                    self.revision = data["revision"]
+                elif (set(data) == {"type", "mode", "id"} and data["type"] == "set_view"
+                      and data["mode"] in ("cats", "music") and type(data["id"]) is int
+                      and 1 <= data["id"] <= 2**31-1 and (command is None or command.done())):
+                    command = asyncio.create_task(self.mode_result(ws, data))
+                else:
+                    raise ValueError("Unknown command")
+        except (ValueError, OSError, Image.DecompressionBombError, RecursionError):
+            await ws.close(1008, "Invalid phone update")
+        finally:
+            if command:
+                command.cancel()
+                await asyncio.gather(command, return_exceptions=True)
+            self.freeze()
+
+    async def mode_result(self, ws, data):
+        try:
+            ok, _ = await asyncio.wait_for(asyncio.wrap_future(self.state.submit(data["mode"])), 30)
+        except TimeoutError:
+            ok = False
+        await ws.send(json.dumps({"type": "result", "id": data["id"], "ok": ok}))
+
+
+async def run(args):
+    context, pin, _ = server_tls(args.bind)
+    token = secrets.token_urlsafe(24)
+    latest, state, stop = Latest(), GatewayState(), threading.Event()
+    gateway = PhoneGateway(latest, state, token)
+    async with serve(gateway.handle, str(args.bind), PORT, ssl=context, origins=[None],
+                     max_size=110000, max_queue=2, compression=None, open_timeout=5,
+                     ping_interval=10, ping_timeout=10, close_timeout=3):
+        print(f"Private pairing string (do not share or log): {args.bind}/{pin}/{token}", flush=True)
+        worker = threading.Thread(target=serial_worker, args=(args, latest, stop, state), daemon=True)
+        worker.start()
+        try:
+            await asyncio.Future()
+        finally:
+            stop.set()
+            await asyncio.to_thread(worker.join, 3)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bind", required=True, type=private_address, help="Laptop private Wi-Fi IPv4")
+    parser.add_argument("--window", type=int, choices=(1, 2, 4), default=2)
+    parser.set_defaults(port="rfc2217://localhost:4000", verbose=False)
+    try:
+        asyncio.run(run(parser.parse_args()))
+    except KeyboardInterrupt:
+        pass
+    except OSError as exc:
+        parser.error(str(exc))

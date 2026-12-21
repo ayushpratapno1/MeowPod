@@ -1,0 +1,3 @@
+-r requirements-v0.6.txt
+websockets>=16,<17
+cryptography>=46

@@ -1,0 +1,128 @@
+"""Phone relay regression using synthetic playback and a loopback TLS endpoint."""
+import argparse
+import asyncio
+import base64
+import hashlib
+from importlib.util import find_spec
+import io
+import ipaddress
+import json
+import ssl
+import unittest
+from unittest.mock import Mock
+
+from PIL import Image
+from websockets.asyncio.client import connect
+from websockets.asyncio.server import serve
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+
+if not find_spec("cryptography"):
+    raise unittest.SkipTest("Install requirements-v0.8.1-phone.txt for the phone relay tests")
+
+from meowpod_phone import (GatewayState, Latest, PhoneGateway, ThumbnailCache,
+                           decode_media, private_address, server_tls)
+
+
+def track(**patch):
+    data = dict(title="Sample 🎧", artist="Example", source="com.spotify.music", duration=200000,
+                position=12000, speed=1.0, playing=True, cover=None)
+    return {**data, **patch}
+
+
+def cover(size=160):
+    stream = io.BytesIO()
+    Image.new("RGB", (size, size), "red").save(stream, format="JPEG")
+    return base64.b64encode(stream.getvalue()).decode()
+
+
+class PhoneTests(unittest.TestCase):
+    def test_explicit_private_lan_only(self):
+        for address in ("0.0.0.0", "127.0.0.1", "192.0.2.20", "172.32.0.2", "169.254.1.1"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                private_address(address)
+        for address in ("10.0.0.1", "192.168.1.20", "172.31.1.1"):
+            self.assertEqual(str(private_address(address)), address)
+
+    def test_metadata_and_thumbnail(self):
+        cache = ThumbnailCache()
+        m = decode_media(track(cover=cover()), cache)
+        self.assertEqual(len(m.art[2]), 51200)
+        self.assertEqual(m.current(m.anchor + 2), 14000)
+        self.assertEqual(decode_media(track(playing=False), cache).art[0], 0)
+        self.assertEqual(decode_media(track(duration=0, title="🎧"*256), cache).duration, 0)
+
+    def test_reject_invalid_fields(self):
+        for patch in (dict(cover="file:///a"), dict(cover=cover(200)), dict(source=12),
+                      dict(title="a"*257), dict(speed=float("nan")), dict(position=-1),
+                      dict(duration=True), dict(playing=1), dict(raw="payload")):
+            with self.assertRaises(ValueError):
+                decode_media(track(**patch), ThumbnailCache())
+
+
+class PhoneSocketTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.state = GatewayState()
+        self.state.link_status(True, window=2)
+        self.latest = Latest()
+        self.gateway = PhoneGateway(self.latest, self.state, "test")
+        context, self.pin, pem = server_tls(ipaddress.ip_address("127.0.0.1"))
+        self.client = ssl.create_default_context(cadata=pem)
+        self.server = await serve(self.gateway.handle, "127.0.0.1", 0, ssl=context, origins=[None])
+        self.url = f"wss://127.0.0.1:{self.server.sockets[0].getsockname()[1]}/"
+
+    async def asyncTearDown(self):
+        self.server.close()
+        await self.server.wait_closed()
+
+    async def pair(self, ws):
+        cert = ws.transport.get_extra_info("ssl_object").getpeercert(binary_form=True)
+        self.assertEqual(self.pin, base64.urlsafe_b64encode(hashlib.sha256(cert).digest()).decode().rstrip("="))
+        await ws.send(json.dumps(dict(type="auth", token="test")))
+        self.assertEqual(json.loads(await ws.recv())["type"], "ready")
+        self.assertEqual(json.loads(await ws.recv())["revision"], -1)
+
+    async def test_auth_and_origin(self):
+        with self.assertRaises(InvalidStatus):
+            async with connect(self.url, ssl=self.client, origin="http://localhost:8081"):
+                pass
+        async with connect(self.url, ssl=self.client) as ws:
+            await ws.send(json.dumps(dict(type="auth", token="bad")))
+            with self.assertRaises(ConnectionClosed):
+                await ws.recv()
+        self.assertIsNone(self.latest.get())
+
+    async def test_mirror_status_control_and_disconnect(self):
+        async with connect(self.url, ssl=self.client) as ws:
+            await self.pair(ws)
+            await ws.send(json.dumps(dict(type="media", revision=1, media=track(cover=cover()))))
+            status = json.loads(await asyncio.wait_for(ws.recv(), 3))
+            self.assertEqual(status["revision"], 1)
+            self.assertFalse(status["device"]["metadataAck"])
+            self.assertNotIn("media", status)
+            self.assertTrue(self.latest.get().playing)
+            await ws.send(json.dumps(dict(type="set_view", id=4, mode="music")))
+            for _ in range(100):
+                if self.state.command:
+                    break
+                await asyncio.sleep(.01)
+            session = Mock()
+            self.state.apply(session)
+            session.view.assert_called_once_with(True)
+            self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 3)),
+                             dict(type="result", id=4, ok=True))
+        for _ in range(100):
+            if not self.gateway.active:
+                break
+            await asyncio.sleep(.01)
+        self.assertFalse(self.latest.get().playing)
+
+    async def test_no_raw_serial_or_stale_updates(self):
+        for bad in [dict(type="serial", payload="hello"), dict(type="media", revision=1, media=track(title="Old"))]:
+            async with connect(self.url, ssl=self.client) as ws:
+                await self.pair(ws)
+                await ws.send(json.dumps(dict(type="media", revision=2, media=track(title="New"))))
+                await ws.send(json.dumps(bad))
+                with self.assertRaises(ConnectionClosed):
+                    await ws.recv()
+                self.assertEqual(self.latest.get().title, "New")
+            await asyncio.sleep(.05)
