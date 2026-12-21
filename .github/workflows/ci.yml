@@ -106,3 +106,49 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build:web
+  android-apk:
+    name: Android test APK
+    if: >-
+      github.ref == 'refs/heads/beta' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: companion
+    env:
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: companion/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install SDK and app dependencies
+        run: |
+          sdkmanager 'platforms;android-37' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+          npm ci
+      - name: Check companion
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test
+      - name: Build standalone beta with a temporary signing key
+        run: bash scripts/build-apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeowPod-Android-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            companion/dist-apk/*.apk
+            companion/dist-apk/*.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
