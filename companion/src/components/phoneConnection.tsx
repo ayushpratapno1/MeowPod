@@ -1,0 +1,45 @@
+import { useState } from 'react';
+import { TextInput } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useApp } from '../store/context';
+import { ACCESS_TEXT } from '../services/phone';
+import { Button, Card, PageHeader, Status, Txt } from './ui';
+
+export function PhoneConnection() {
+  const { colors, gateway, leaveDemo, device } = useApp();
+  const [code, setCode] = useState('');
+  const router = useRouter();
+  const phone = gateway.phone;
+  if (!phone) return null;
+  const granted = phone.access === 'active' || phone.access === 'idle';
+  const linked = phone.snapshot?.device.connected;
+  return <>
+    <PageHeader title="Music access" subtitle="Use your phone on its own or pair with Wokwi."/>
+    <Card>
+      <Txt kind="heading">Android music</Txt>
+      <Status label={ACCESS_TEXT[phone.access]} tone={granted ? 'success' : 'muted'}/>
+      <Txt kind="small" tone="muted">Android notification access can expose all notifications. MeowPod uses it only to read media sessions, including while locked. It never controls playback. Turn access off in Android settings at any time.</Txt>
+      <Button label={granted ? 'Manage notification access' : 'Open notification access'} disabled={!gateway.supported}
+        onPress={()=>{leaveDemo(); phone.settings();}}/>
+      {granted && <Button label={device.demo?'Exit demo and view music':'View music'} variant="secondary"
+        onPress={()=>{leaveDemo(); router.navigate('/music');}}/>}
+    </Card>
+    <Card>
+      <Txt kind="heading">Wokwi over Wi-Fi · optional</Txt>
+      <Status label={linked?'MeowLink verified':phone.phase==='connected'?'Laptop paired · waiting for MeowLink':phone.phase==='disconnected'?'Sharing off':phone.phase==='retrying'?'Reconnecting…':'Connecting…'} tone={linked?'success':'muted'}/>
+      <Txt kind="small" tone="muted">Pair only with your own laptop on trusted Wi-Fi. While paired, current track details, player, progress and cover go to that laptop, even in the background. Disconnect to stop sharing.</Txt>
+      {phone.phase !== 'disconnected' ? <Button label="Disconnect laptop" variant="secondary" onPress={gateway.disconnect}/> : <>
+        <Txt kind="small">Run tools/meowpod_phone.py on the laptop. Paste its private pairing string here.</Txt>
+        <TextInput accessibilityLabel="Laptop pairing string" placeholder="IP / certificate / code" value={code}
+          autoCapitalize="none" autoCorrect={false} secureTextEntry autoComplete="off" maxLength={110}
+          onChangeText={setCode} placeholderTextColor={colors.secondary}
+          style={{color:colors.text, borderWidth:1, borderColor:colors.border, borderRadius:12, padding:12, minHeight:48}}/>
+        <Button label="Pair and share music" disabled={!granted || !code.trim()}
+          onPress={()=>{leaveDemo(); gateway.connect(code); setCode('');}}/>
+      </>}
+      {!!gateway.error && <Txt tone="warning" kind="small">{gateway.error}</Txt>}
+      {phone.phase==='connected' && <Button label="Open MeowPod" onPress={()=>router.navigate('/')}/>}
+    </Card>
+    <Button label="Back to settings" variant="ghost" onPress={()=>router.navigate('/settings')}/>
+  </>;
+}

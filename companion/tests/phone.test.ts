@@ -1,0 +1,43 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { phoneState, providerName } from '../src/services/phone.ts';
+import { EMPTY_GATEWAY } from '../src/services/gateway.ts';
+
+const media = { title:'Track', artist:'A', source:'com.amazon.mp3', duration:180000,
+  position:42000, playing:true, cover:'AAAA' };
+const frame = { revision:12, access:'active', media } as const;
+
+test('phone-only playback supports named and generic Android players', () => {
+  const current = phoneState(frame);
+  assert.equal(current.media?.position,42);
+  assert.equal(current.media?.duration,180);
+  assert.equal(current.phase,'disconnected');
+  assert.equal(current.player,'Amazon Music');
+  assert.equal(providerName('com.spotify.music'),'Spotify');
+  assert.equal(providerName('com.apple.android.music'),'Apple Music');
+  assert.equal(providerName('com.google.android.apps.youtube.music'),'YouTube Music');
+  assert.equal(providerName('local.player'),'local.player');
+});
+
+test('reuse artwork only on the same revision and clear all data on revocation', () => {
+  const first = phoneState(frame);
+  const next = {...frame,media:{...media,cover:undefined, duration:0,playing:false}};
+  assert.equal(phoneState(next,first).media?.cover,'data:image/jpeg;base64,AAAA');
+  const changed = phoneState({...next,revision:13},first);
+  assert.equal(changed.media?.artwork,'missing');
+  assert.equal(changed.media?.duration,null);
+  assert.equal(changed.media?.playing,false);
+  for (const access of ['denied','waiting','idle','unavailable'] as const)
+    assert.equal(phoneState({...frame,access},first).media,null);
+});
+
+test('a new phone frame cannot inherit device ACKs from the previous one', () => {
+  const relay = {phase:'connected', revision:12,
+    device:{...EMPTY_GATEWAY,connected:true,metadataAck:true,displayed:true,artwork:'cached'}} as const;
+  assert.equal(phoneState({...frame,relay}).snapshot?.device.metadataAck,true);
+  const next = phoneState({...frame,relay,revision:13}).snapshot?.device;
+  assert.equal(next?.metadataAck,false);
+  assert.equal(next?.displayed,false);
+  assert.equal(next?.artwork,'pending');
+  assert.equal(phoneState({...frame,relay,access:'denied'}).snapshot,null);
+});

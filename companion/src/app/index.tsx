@@ -13,7 +13,7 @@ export default function Home() {
   const linked=!!gateway.snapshot?.device.connected;
   const canSelect=device.demo||(linked&&!gateway.pending);
   return <>
-    <PageHeader title="My MeowPod" subtitle={device.demo ? 'Explore display behavior locally.' : 'Connect your Pod to mirror your music.'}/>
+    <PageHeader title="My MeowPod" subtitle={device.demo ? 'Explore display behavior locally.' : gateway.phone ? 'Listen on your phone or mirror to Wokwi.' : 'Connect your Pod to mirror your music.'}/>
     <View style={{flexDirection:two?'row':'column',gap:16,alignItems:two?'stretch':undefined}}>
       <Card style={{flex:two?1.2:undefined,gap:width<600?14:20}}>
         <Row style={{justifyContent:'space-between',alignItems:'flex-start'}}>
@@ -26,7 +26,7 @@ export default function Home() {
           <Row style={{justifyContent:'space-between'}}><Txt kind="small" tone="muted">Connection</Txt><Txt kind="label">{device.demo?'Local demo':linked?'Wokwi · serial':gateway.phase==='connected'?'Gateway only':'None'}</Txt></Row>
           <Row style={{justifyContent:'space-between'}}><Txt kind="small" tone="muted">Firmware baseline</Txt><Txt kind="label">V0.7</Txt></Row>
         </View>
-        <Button label={device.demo?'Exit demo':gateway.phase==='connected'?'Connection details':'Set up connection'} icon={device.demo?undefined:ArrowRight} onPress={device.demo?leaveDemo:()=>router.navigate('/connection')}/>
+        <Button label={device.demo?'Exit demo':gateway.phase==='connected'?'Connection details':gateway.phone?'Music access & pairing':'Set up connection'} icon={device.demo?undefined:ArrowRight} onPress={device.demo?leaveDemo:()=>router.navigate('/connection')}/>
         {!device.demo && gateway.phase==='disconnected' && <Button label="Try the demo" icon={FlaskConical} variant="secondary" onPress={enterDemo}/>}
       </Card>
       <View style={{flex:two?1:undefined,gap:16}}>
@@ -59,6 +59,6 @@ export default function Home() {
         </Card>
       </View>
     </View>
-    {!device.demo&&gateway.phase==='disconnected'&&<Row><CircleHelp size={17} color={colors.secondary}/><Txt tone="muted" kind="small" style={{flex:1}}>Connect to Wokwi through the local gateway. Physical BLE pairing comes later.</Txt></Row>}
+    {!device.demo&&gateway.phase==='disconnected'&&<Row><CircleHelp size={17} color={colors.secondary}/><Txt tone="muted" kind="small" style={{flex:1}}>{gateway.phone?'Phone playback works without a Pod. Connect to your laptop to mirror it.':'Connect to Wokwi through the local gateway. Physical BLE pairing comes later.'}</Txt></Row>}
   </>;
 }

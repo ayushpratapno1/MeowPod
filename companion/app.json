@@ -2,7 +2,7 @@
   "expo": {
     "name": "MeowPod",
     "slug": "meowpod",
-    "version": "0.8.0",
+    "version": "0.8.1",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -11,6 +11,9 @@
       "bundleIdentifier": "com.meowpod.companion"
     },
     "android": {
+      "versionCode": 801,
+      "allowBackup": false,
+      "blockedPermissions": ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.SYSTEM_ALERT_WINDOW"],
       "adaptiveIcon": {
         "backgroundColor": "#101014",
         "foregroundImage": "./assets/android-icon-foreground.png",

@@ -1,0 +1,58 @@
+import type { MediaSnapshot } from '../types/model.ts';
+import { EMPTY_GATEWAY, parseSnapshot, type GatewayPhase, type GatewaySnapshot } from './gateway.ts';
+
+export type Access = 'denied' | 'waiting' | 'idle' | 'active' | 'unavailable';
+export const ACCESS_TEXT: Record<Access, string> = {
+  denied: 'Music access is off',
+  waiting: 'Waiting for Android to connect the music listener',
+  idle: 'Access granted · open a music app and play a track',
+  active: 'Reading Android media',
+  unavailable: 'Music listener unavailable · reopen MeowPod',
+};
+
+type NativeTrack = {
+  source: string; title: string; artist: string; duration: number;
+  position: number; playing: boolean; cover?: string | null;
+};
+type Frame = {
+  revision: number; access: Access; media?: NativeTrack | null;
+  relay?: { phase?: GatewayPhase; pending?: string; result?: string; error?: string;
+    device?: unknown; revision?: number };
+};
+
+export function providerName(source: string) {
+  if (source === 'com.spotify.music' || source === 'com.spotify.lite') return 'Spotify';
+  if (source === 'com.apple.android.music') return 'Apple Music';
+  if (source === 'com.google.android.apps.youtube.music') return 'YouTube Music';
+  if (source === 'com.amazon.mp3') return 'Amazon Music';
+  return source;
+}
+
+export function phoneState(frame: Frame, previous?: { revision: number; media: MediaSnapshot | null }) {
+  const track = frame.access === 'active' && frame.media;
+  let media: MediaSnapshot | null = null;
+  if (track) {
+    const cover = track.cover === undefined && previous?.revision === frame.revision
+      ? previous.media?.cover : track.cover ? 'data:image/jpeg;base64,' + track.cover : undefined;
+    const duration = track.duration > 0 ? track.duration / 1000 : null;
+    media = {
+      title: track.title, artist: track.artist, provider: 'other', duration,
+      position: Math.min(duration ?? Infinity, Math.max(0, track.position / 1000)),
+      playing: track.playing, artwork: cover ? 'live' : 'missing', cover,
+    };
+  }
+  const relay = frame.access === 'active' || frame.access === 'idle' ? frame.relay : undefined;
+  const phase = relay?.phase ?? 'disconnected';
+  let snapshot: GatewaySnapshot | null = null;
+  if (phase === 'connected' && relay?.device) {
+    snapshot = parseSnapshot({type:'snapshot', device:relay.device, media:null, sourceStatus:'active'}, null);
+    if (snapshot && (!media || relay.revision !== frame.revision)) {
+      snapshot.device = {...snapshot.device, metadataAck:false, artwork:EMPTY_GATEWAY.artwork, displayed:false};
+    }
+  }
+  return {
+    revision: frame.revision, media, access: frame.access, player: track ? providerName(track.source) : '',
+    phase, snapshot, error: relay?.error ?? '', result: relay?.result ?? '',
+    pending: relay?.pending === 'music' || relay?.pending === 'cats' ? relay.pending : null,
+  } as const;
+}

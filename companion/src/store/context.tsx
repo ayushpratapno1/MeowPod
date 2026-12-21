@@ -23,7 +23,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [localDevice, setDevice] = useState(INITIAL_DEVICE);
   const gateway = useGateway(prefs.autoReconnect);
   const live = gateway.phase === 'connected' && gateway.snapshot;
-  const device: DeviceState = live ? { ...INITIAL_DEVICE, cat:localDevice.cat, mode:live.device.mode, media:live.media } : localDevice;
+  const device: DeviceState = gateway.phone && !localDevice.demo
+    ? { ...localDevice, mode:gateway.snapshot?.device.mode ?? null, media:gateway.phone.media }
+    : live && !localDevice.demo ? { ...INITIAL_DEVICE, cat:localDevice.cat, mode:live.device.mode, media:live.media } : localDevice;
   const [osReduceMotion, setOsReduceMotion] = useState(false);
   const system = useColorScheme();
   const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && system !== 'light');

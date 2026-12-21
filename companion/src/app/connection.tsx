@@ -1,3 +1,4 @@
+import { PhoneConnection } from '../components/phoneConnection';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Cable, Laptop, Wifi, ArrowLeft, FlaskConical } from 'lucide-react-native';
@@ -9,6 +10,7 @@ export default function Connection() {
   const { colors, device, gateway, enterDemo, leaveDemo } = useApp();
   const [code,setCode] = useState('');
   const router=useRouter();
+  if (gateway.phone) return <PhoneConnection/>;
   const linked=gateway.snapshot?.device.connected;
   const connected=gateway.phase==='connected';
   const active=gateway.phase!=='disconnected';

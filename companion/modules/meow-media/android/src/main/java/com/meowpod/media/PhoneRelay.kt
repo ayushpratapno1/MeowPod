@@ -1,0 +1,196 @@
+package com.meowpod.media
+
+import android.os.Handler
+import android.util.Base64
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONObject
+import java.net.Proxy
+import java.security.MessageDigest
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
+
+// Only the paired connection uses this trust store. OkHttp still checks the IP SAN.
+private class PinnedGateway(private val fingerprint: String) : X509TrustManager {
+  override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
+  override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
+    throw CertificateException()
+  }
+  override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+    val cert = chain.firstOrNull() ?: throw CertificateException()
+    val digest = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+    if (Base64.encodeToString(digest, Base64.NO_WRAP or Base64.NO_PADDING or Base64.URL_SAFE) != fingerprint)
+      throw CertificateException("Gateway certificate changed")
+    cert.checkValidity()
+  }
+}
+
+// All mutable state is confined to the media looper. The UI reads immutable snapshots.
+internal class PhoneRelay(private val handler: Handler) {
+  private var socket: WebSocket? = null
+  private var code: String? = null
+  private var retry = false
+  private var delay = 1000L
+  private var phase = "disconnected"
+  private var pending = ""
+  private var result = ""
+  private var device: JSONObject? = null
+  private var confirmedRevision = -1L
+  private var serial = 0
+  @Volatile var snapshot = JSONObject()
+    private set
+  private val reconnect = Runnable { open() }
+  private val watchdog = Runnable { lost(true) }
+
+  private fun notifyUi(error: String = "") {
+    snapshot = JSONObject().apply {
+      put("phase", phase)
+      put("pending", pending)
+      put("result", result)
+      put("error", error)
+      put("device", device)
+      put("revision", confirmedRevision)
+    }
+  }
+
+  fun setRetry(value: Boolean) {
+    retry = value
+    if (!retry && phase == "retrying") disconnect()
+  }
+
+  fun disconnect() = lost(false, "")
+
+  private fun lost(transient: Boolean, error: String = "Gateway unavailable. Check Wi-Fi and the laptop.") {
+    handler.removeCallbacks(reconnect)
+    handler.removeCallbacks(watchdog)
+    socket?.cancel()
+    socket = null
+    pending = ""
+    result = ""
+    device = null
+    confirmedRevision = -1
+    if (transient && retry && code != null && Phone.listener != null) {
+      phase = "retrying"
+      handler.postDelayed(reconnect, delay)
+      delay = minOf(delay * 2, 30000L)
+    } else {
+      phase = "disconnected"
+      code = null
+    }
+    notifyUi(error)
+  }
+
+  fun connect(value: String, automatic: Boolean) {
+    disconnect()
+    code = value.trim()
+    retry = automatic
+    delay = 1000
+    open()
+  }
+
+  private fun open() {
+    val parts = code?.split('/') ?: return
+    try {
+      require(parts.size == 3)
+      val (ip, fingerprint, token) = parts
+      val octets = ip.split('.').map { it.toInt() }
+      require(octets.size == 4 && octets.all { it in 0..255 } && ip == octets.joinToString("."))
+      require(octets[0] == 10 || (octets[0] == 172 && octets[1] in 16..31) ||
+        (octets[0] == 192 && octets[1] == 168))
+      require(fingerprint.matches(Regex("[A-Za-z0-9_-]{43}")) && token.matches(Regex("[A-Za-z0-9_-]{32}")))
+      val trust = PinnedGateway(fingerprint)
+      val ssl = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }
+      val client = OkHttpClient.Builder().sslSocketFactory(ssl.socketFactory, trust)
+        .proxy(Proxy.NO_PROXY).followRedirects(false).followSslRedirects(false)
+        .connectTimeout(6, TimeUnit.SECONDS).build()
+      phase = "connecting"
+      notifyUi()
+      handler.postDelayed(watchdog, 12000)
+      socket = client.newWebSocket(Request.Builder().url("wss://$ip:8766/").build(),
+        object : WebSocketListener() {
+          override fun onOpen(webSocket: WebSocket, response: Response) {
+            handler.post {
+              if (socket === webSocket) webSocket.send(JSONObject().put("type","auth").put("token",token).toString())
+            }
+          }
+          override fun onMessage(webSocket: WebSocket, text: String) {
+            handler.post {
+              if (socket === webSocket) {
+                try { receive(JSONObject(text)) }
+                catch (_: Exception) { lost(false, "Unexpected gateway reply.") }
+              }
+            }
+          }
+          override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            handler.post {
+              if (socket === webSocket) {
+                if (code == 1008) lost(false, "Pairing rejected. Check the code and other clients.")
+                else lost(true)
+              }
+            }
+          }
+          override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            handler.post {
+              if (socket === webSocket) {
+                if (t is javax.net.ssl.SSLException) lost(false, "Check the new gateway pairing code.")
+                else lost(true)
+              }
+            }
+          }
+        })
+    } catch (_: Exception) { lost(false, "Paste the full private Wi-Fi pairing code.") }
+  }
+
+  fun update() {
+    if (phase != "connected") return
+    val frame = Phone.frame
+    val data = JSONObject().put("type", "media").put("revision", frame.revision)
+      .put("media", frame.track?.json(true) ?: JSONObject.NULL)
+    if (socket?.send(data.toString()) != true) lost(true)
+  }
+
+  fun selectMode(mode: String) {
+    if (phase != "connected" || device?.optBoolean("connected") != true || pending.isNotEmpty()) return
+    require(mode == "cats" || mode == "music")
+    pending = mode
+    result = ""
+    serial++
+    if (socket?.send(JSONObject().put("type","set_view").put("mode",mode).put("id",serial).toString()) != true)
+      return lost(true)
+    notifyUi()
+  }
+
+  private fun receive(data: JSONObject) {
+    handler.removeCallbacks(watchdog)
+    handler.postDelayed(watchdog, 15000)
+    when (data.getString("type")) {
+      "ready" -> {
+        require(phase == "connecting" && data.getInt("version") == 1)
+        phase = "connected"
+        delay = 1000
+        update()
+      }
+      "status" -> {
+        val next = data.getJSONObject("device")
+        if (device?.optInt("generation") != next.optInt("generation")) {
+          pending = ""
+          result = ""
+        }
+        device = next
+        confirmedRevision = data.getLong("revision")
+      }
+      "result" -> if (pending.isNotEmpty() && data.getInt("id") == serial) {
+        pending = ""
+        result = if (data.getBoolean("ok")) "Mode acknowledged by MeowLink." else "View change unconfirmed."
+      }
+      else -> error("Unexpected message")
+    }
+    notifyUi()
+  }
+}

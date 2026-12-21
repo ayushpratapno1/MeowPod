@@ -18,7 +18,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const { width } = useWindowDimensions();
   const wide = width >= 900;
   const linked=!!gateway.snapshot?.device.connected;
-  const status=device.demo?'Demo · no device':linked?'Pod connected':gateway.phase==='connected'?'Gateway only':gateway.phase==='connecting'?'Connecting…':gateway.phase==='retrying'?'Reconnecting…':'Disconnected';
+  const status=device.demo?'Demo · no device':linked?'Pod connected':gateway.phase==='connected'?'Gateway only':gateway.phase==='connecting'?'Connecting…':gateway.phase==='retrying'?'Reconnecting…':gateway.phone?'Phone only':'Disconnected';
   const router = useRouter();
   const pathname = usePathname();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -44,7 +44,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <View style={{flex:1}}/>
         <View style={{padding:22,gap:9}}>
           <Status tone={device.demo?'accent':linked?'success':'muted'} label={device.demo?'Demo active':linked?'Pod connected':gateway.phase==='connected'?'Waiting for Pod':'Pod disconnected'}/>
-          <Txt kind="small" tone="muted">Companion · V0.8 development</Txt>
+          <Txt kind="small" tone="muted">Companion · V0.8.1 beta</Txt>
         </View>
       </View>}
       <View style={{flex:1,minWidth:0}}>
