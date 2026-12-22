@@ -43,7 +43,7 @@ def export(name, headers, out):
         img.putpalette(rgb)
         frames.append(img)
     stem=name.lower()
-    frames[0].convert("RGB").save(out/f"{stem}.png", optimize=True)
+    frames[0].convert("RGB").save(out/f"{stem}_still.png", optimize=True)
     frames[0].save(out/f"{stem}.gif",save_all=True,append_images=frames[1:],duration=delay,loop=0,optimize=False,disposal=2)
     with Image.open(out/f"{stem}.gif") as im:
         actual=sum((im.seek(i),im.info.get("duration",0))[1] for i in range(im.n_frames))

@@ -9,9 +9,9 @@ import type { CatId, MediaSnapshot } from '../types/model';
 import { Txt, Row } from './ui';
 
 export const CATS = [
-  { id: 'scuba', name: 'Scuba Cat', gif: require('../../assets/cats/scuba.gif'), still: require('../../assets/cats/scuba.png') },
-  { id: 'banana', name: 'Banana Cat', gif: require('../../assets/cats/banana.gif'), still: require('../../assets/cats/banana.png') },
-  { id: 'happy', name: 'Happy Dance', gif: require('../../assets/cats/happy.gif'), still: require('../../assets/cats/happy.png') },
+  { id: 'scuba', name: 'Scuba Cat', gif: require('../../assets/cats/scuba.gif'), still: require('../../assets/cats/scuba_still.png') },
+  { id: 'banana', name: 'Banana Cat', gif: require('../../assets/cats/banana.gif'), still: require('../../assets/cats/banana_still.png') },
+  { id: 'happy', name: 'Happy Dance', gif: require('../../assets/cats/happy.gif'), still: require('../../assets/cats/happy_still.png') },
 ] as const;
 const cover = require('../../assets/demo-cover.jpg');
 export function CatArt({ id, animated = true }: { id: CatId; animated?: boolean }) {

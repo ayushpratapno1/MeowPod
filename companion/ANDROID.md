@@ -1,0 +1,54 @@
+# MeowPod V0.8.1 Android beta
+
+Start with **phone only**. You can use the demo and view Android playback without Expo Go, Metro, Wokwi, a laptop or a streaming account connected to MeowPod. A physical Android test is still required. The existing [web companion](README.md) stays available.
+
+## Install the test APK
+
+1. Sign in to GitHub. Open [MeowPod CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml), find a successful **beta** run with the **Android test APK** job and download its MeowPod-Android artifact. Extract the ZIP. Artifacts expire after 14 days.
+2. The archive contains the ARM phone APK and a SHA-256 checksum. Compare the checksum with the value printed by the build job. On Windows, run `certutil -hashfile MeowPod-0.8.1-beta.apk SHA256`.
+3. Transfer the APK to your phone if needed. Open it from Files and approve installation only if you trust this build. Revoke any temporary install permission afterwards. Leave Play Protect enabled.
+4. Launch **MeowPod**. Try the demo before granting access. Check the cats, progress animation, themes and navigation. Exit demo.
+
+Each run uses a disposable signing key. To replace a previous test build signed with another key, uninstall that test copy first. This deletes its local preferences. The package is `com.meowpod.companion`. Keep this build separate from any production distribution.
+
+## Read Android playback
+
+Open **Music access & pairing → Open notification access** and choose **MeowPod** in Android settings. This is optional. Android grants broad visibility into notifications. The app uses the listener to obtain media sessions and does not inspect notification content or send playback commands. If Android restricts access to a sideloaded app, keep demo mode available and review the build source before deciding whether to grant access.
+
+Return to MeowPod, start playback in a music player, then open **Music**. An active player takes priority over a paused one. Android supplies the metadata, so artwork, position or duration can be missing. MeowPod uses embedded bitmap art only. The app keeps the current media in memory. It does not save a listening history.
+
+The system-bound listener receives changes in the background while Android allows the service to run. The app refreshes the visible UI on resume. Battery management, restricted profiles, force-stop or permission removal can interrupt updates. Revoke access in Android notification access settings to stop listening.
+
+## Optional phone → laptop → Wokwi
+
+This is a separate Android relay. It does not open the Windows/browser gateway to your network. Use only a trusted private Wi-Fi network. Stop all other serial clients, including the Windows gateway, before starting.
+
+1. Start the color simulator on the laptop. Keep Wokwi visible. Run `ipconfig` to find the laptop's Wi-Fi IPv4 address.
+2. In Windows Command Prompt at the repository root on beta, replace the example IP with that address.
+
+```bat
+python -m pip install -r tools/requirements-v0.8.1-phone.txt
+python tools/meowpod_phone.py --bind 192.168.1.23
+```
+
+3. Transfer the complete private pairing string directly to your phone. It includes the IPv4 address, temporary TLS certificate fingerprint and access token. Keep it out of screenshots, chat, cloud clipboards and logs. The relay accepts one authenticated client on TCP 8766. Do not forward this port or expose it to the internet.
+4. Open **Music access & pairing**. Paste the string, choose **Pair and share music**, then check for **MeowLink verified**. Wi-Fi client isolation or a firewall may block pairing. A fresh relay process prints a new code.
+5. Check **Music** for artwork and device acknowledgements. On Home, switch between Cats and Music. The preview reflects the last acknowledged selection. The firmware cannot report physical button changes.
+6. Select **Disconnect laptop** to end sharing. Stop the relay with Ctrl+C. The previous track can remain visible on the simulator. Stop Wokwi as well to clear the display.
+
+While paired, the app sends the current title, artist, player package, timeline, playback state and scaled cover to the specified laptop over TLS. The laptop converts the cover to MeowLink format and forwards it to Wokwi. If automatic reconnect is enabled, sharing can resume after a network interruption while the pairing remains in memory. The certificate lasts one day. Start a new relay session to pair again.
+
+## Real phone acceptance checklist
+
+- [ ] Record phone model, Android version, build run and player versions. Use synthetic track names or redact private data in reports.
+- [ ] Verify cold start without Metro, demo, theme persistence, and denied-access behavior.
+- [ ] Test Spotify, YouTube Music, Apple Music, Amazon Music and a local player where available. Check pause, resume, seeking, rapid skipping, switching players, missing covers and no session.
+- [ ] Lock the phone and change tracks, then unlock and check the updated title and timeline. Switch apps and return. Revoke access and confirm media clears.
+- [ ] Optionally pair with Wokwi. Observe a song change while locked, switch display modes, restart the simulator, disconnect Wi-Fi, reconnect and confirm recovery. Confirm manual disconnect stops sharing.
+- [ ] Record artwork timings and any missed acknowledgements separately from phone UI updates. The relay defaults to two packets per window.
+
+## Maintainer builds
+
+In **Actions → MeowPod CI → Run workflow**, select **beta**. A push to beta whose last commit includes `[build-apk]` also requests a build. Ordinary pushes keep the APK job skipped. The job runs Expo prebuild in a fresh checkout, bundles JavaScript, assembles the ARM release variant, checks its signature and embedded bundle, then uploads the test artifact. Native directories are generated. Keep the module under `modules/meow-media`.
+
+Run companion checks with `npm ci`, `npm run typecheck`, `npm run lint` and `npm test` in companion. Run `python -m unittest discover -s tools -p "test_*.py"` at the root after installing the phone requirements. These verify software behavior without granting access to personal media.
