@@ -45,7 +45,7 @@ def service_for(source):
         return SERVICES["spotify"]
     if "youtube" in name or "ytmusic" in name:
         return SERVICES["youtube"]
-    if "applemusic" in name or "apple.music" in name or "itunes" in name:
+    if name == "com.apple.android.music" or "applemusic" in name or "apple.music" in name or "itunes" in name:
         return SERVICES["apple"]
     return SERVICES["other"]
 
