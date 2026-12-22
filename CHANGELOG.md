@@ -1,5 +1,14 @@
 # Changelog
 
+## V0.8.1 — Android Companion
+
+- View playback, track progress and available cover art on Android with optional notification access. Demo works offline without permissions.
+- Pair one phone with the [Python relay](companion/ANDROID.md) over a trusted private network to mirror music and switch between Cats and Music in Wokwi.
+- Recognize Apple Music’s Android package alongside Spotify and YouTube Music. Refresh the launcher icon and web favicon.
+- Keep Windows and browser workflows available. Remove generated Gradle caches from version control.
+
+See [validation and limitations](docs/testing.md#android-companion). Actions APKs use disposable signing keys.
+
 ## V0.8 — Windows Companion and Wokwi Gateway
 
 - Pair the browser companion with the local Python gateway to mirror Windows playback, artwork and progress. Switch between Cats and Music with device acknowledgements.

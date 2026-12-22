@@ -1,4 +1,10 @@
-# MeowPod V0.7 architecture
+# MeowPod architecture
+
+## Android and the simulator
+
+The Android listener observes active media sessions after the user grants notification access. The phone UI can work independently. With explicit pairing, the app sends playback data and scaled artwork over pinned TLS to the laptop relay on TCP 8766. The relay converts artwork to MeowLink packets and shares the same serial endpoint as the Windows tools. Run one client at a time. [Pairing and privacy](../companion/ANDROID.md).
+
+## V0.7 serial baseline
 
 [Run the Windows bridge](../README.md#windows-bridge) · [Manual serial tests](../README.md#serial-tester) · [Firmware targets](../README.md#platformio) · [Development roadmap](../ROADMAP.md)
 

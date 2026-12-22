@@ -2,7 +2,7 @@
 
 [Roadmap](../ROADMAP.md) · [Current firmware architecture](architecture.md) · [V0.7 baseline](v0.7-windows-bridge.md)
 
-**Status:** V0.8 design approved; the UI foundation is implemented in [companion/](../companion/README.md) with explicit local demo states. The hybrid premium/playful style, dark/light themes and lavender accent are finalized. This specification describes the full planned interactions; the local gateway and acknowledged V0.7 display-mode commands are implemented; live Windows/Wokwi acceptance and Android media remain pending.
+**V0.8.1 status** — The [Android app](../companion/ANDROID.md) supports local demo, read-only playback and optional simulator pairing. The [web companion](../companion/README.md) uses the Windows gateway. Later milestones below describe planned features.
 
 ## Design system
 

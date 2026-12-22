@@ -29,3 +29,6 @@ meowpod-serial.log
 
 # Native test executables
 /build/native/
+
+# Gradle project caches, including nested Android modules
+.gradle/

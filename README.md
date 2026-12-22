@@ -1,14 +1,23 @@
-# MeowPod · V0.8 Windows Companion and Wokwi Gateway
+# MeowPod · V0.8.1 Android Companion
 
-[V0.8 release notes](CHANGELOG.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml)
+[V0.8.1 release notes](CHANGELOG.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml)
 
-MeowPod is an ESP32-C3 music display with three animated cats. MeowPod mirrors the active Windows media session over serial. Keep using your music app for playback. MeowPod shows the title, artist, cover and timestamps. The played portion of the progress bar waves during playback and goes flat on pause.
+MeowPod is an ESP32-C3 music display with three animated cats. MeowPod mirrors music from Android or Windows. Keep using your music app for playback. MeowPod shows the title, artist, cover and timestamps. The played portion of the progress bar waves during playback and goes flat on pause.
 
-**Tested in Windows and Wokwi.** The color hardware target compiles. Physical ST7789 operation, BLE and Android support are still future work.
+## Android companion
 
-**V0.8 stable** adds a browser companion and local Windows gateway. Keep Wokwi visible during uploads. If acknowledgements time out, try `python tools/meowpod_gateway.py --window 2 --verbose`. The next [milestone](ROADMAP.md) is Android APK testing.
+[Install and pair the Android app](companion/ANDROID.md) or review the [test results](docs/testing.md#android-companion). Try Demo first. For live music, exit Demo and enable notification access under **Music access & pairing**. The app reads playback on the phone without a laptop. CI builds use temporary test keys.
 
-## Companion app (V0.8)
+To mirror the phone to Wokwi, start the color simulator and stop other serial clients. On trusted private Wi-Fi, run these commands from the repository root. Replace the example address with the laptop’s Wi-Fi IPv4 address from `ipconfig`.
+
+```bat
+python -m pip install -r tools/requirements-v0.8.1-phone.txt
+python tools/meowpod_phone.py --bind 192.168.1.23
+```
+
+Enter the private pairing string in the app and select **Pair and share music**. Keep Wokwi visible during artwork uploads. BLE and physical ST7789 validation remain future work.
+
+## Windows and web companion
 
 The [companion project](companion/README.md) is a separate Expo/React Native app. Use Node.js 24 LTS. After updating `main`, run the following from Command Prompt:
 
@@ -26,7 +35,7 @@ python -m pip install -r tools/requirements-v0.8-gateway.txt
 python tools/meowpod_gateway.py --verbose
 ```
 
-Copy the gateway pairing code from the terminal into Home → Set up connection → Pairing code. Click Connect gateway. Wait for both Gateway connected and MeowLink handshake verified. The browser can mirror Windows media and select Cats/Music; physical Android/BLE support remains deferred. Keep the gateway and Metro running. See the [companion README](companion/README.md#live-windows--wokwi-connection) for flags, commands and troubleshooting. The V0.7 standalone firmware/bridge workflow below is unchanged.
+Copy the gateway pairing code from the terminal into Home → Set up connection → Pairing code. Click Connect gateway. Wait for both Gateway connected and MeowLink handshake verified. The browser can mirror Windows media and select Cats/Music. Keep the gateway and Metro running. See the [companion README](companion/README.md#live-windows--wokwi-connection) for flags, commands and troubleshooting. The V0.7 standalone firmware/bridge workflow below is unchanged.
 
 ## Everyday start
 
@@ -87,7 +96,7 @@ git switch beta
 git pull --ff-only origin beta
 ```
 
-For stable development use `git switch main` and `git pull --ff-only origin main` instead. To reproduce the exact release, use `git switch --detach v0.8` after fetching tags. Return with `git switch beta` before editing.
+For stable development use `git switch main` and `git pull --ff-only origin main` instead. To reproduce the exact release, use `git switch --detach v0.8.1` after fetching tags. Return with `git switch beta` before editing.
 
 **Python setup** from the repository root. A dedicated virtual environment is optional. If you use one, activate it in each new terminal.
 

@@ -1,8 +1,8 @@
 # MeowPod development roadmap
 
-[V0.8 stable](CHANGELOG.md) · [Getting started and commands](README.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
+[V0.8.1 stable](CHANGELOG.md) · [Getting started and commands](README.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**Current status** — V0.8 is stable for Windows and Wokwi. See the [companion guide](companion/README.md) for setup and transfer limitations. The [V0.8.1 Android beta](companion/ANDROID.md) is ready for device validation.
+**Current status** — V0.8.1 supports the [Android companion](companion/ANDROID.md) and the existing [Windows and web workflow](companion/README.md). See [validation results](docs/testing.md#android-companion).
 
 ## Product direction and scope
 
@@ -53,7 +53,7 @@ Unicode and static image upload have not been dropped. They are tracked below, w
 | Target | Achievement | Status |
 | --- | --- | --- |
 | **V0.8** | Cross-platform companion foundation, web preview and Wokwi gateway | Stable |
-| V0.8.1 | Native Android media access and APK validation | In development |
+| V0.8.1 | Native Android media access and APK validation | Stable |
 | V0.8.2 | Still-image upload and display personalization | Planned |
 | V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Planned; hardware required |
 | V0.9.1 | Portable power, controls and enclosure | Planned; physical validation required |
@@ -95,15 +95,14 @@ The existing bridge and manual serial tester remain standalone alternatives, not
 
 **Exit criteria:** web preview builds, connection and view switching work against Wokwi, live metadata/artwork and progress are synchronized, recovery and rapid skips work, manual view semantics remain correct, and the V0.7 firmware/test regression remains green. Mobile layout and mocked screens also pass independent UI tests. No claim of native Android playback access, personalization or real BLE acceptance on the basis of web tests.
 
-### V0.8.1 — Android companion (beta)
+### V0.8.1 — Android companion (stable)
 
 **Goal:** Run the same app on a real Android device and obtain live media state from installed music apps without controlling them.
 
 - [x] Add an Android native media adapter (Kotlin, MediaSessionManager and user-approved notification-listener access as appropriate), with explicit permission and no-access states.
 - [x] Add an on-demand GitHub Actions build for a standalone test APK with bundled JavaScript.
-- [ ] Handle Android session selection, artwork availability, timeline, permission revocation and foreground/background lifecycle.
-- [ ] Test Spotify, YouTube Music and Apple Music when available on the test device, including pause, seeking, skipping and no active session. Providers may omit fields; fallback behavior must remain safe.
-- [ ] Validate phone-originated data and UI against the development simulator transport where practical. Local LAN testing, if needed, is opt-in and must restrict access; the default gateway remains local-only.
+- [x] Implement Android session selection, artwork fallback, timeline updates and listener lifecycle handling.
+- [x] Exercise real phone playback and the optional Wokwi relay. See [test coverage](docs/testing.md#android-companion) for remaining manual cases.
 
 **Exit criteria:** APK installs, permission flows and real Android media-source behavior work, the app tolerates unavailable fields and lifecycle changes, native tests/manual checks pass, and the shared app does not regress on web. Physical wireless connection is still pending.
 
@@ -174,4 +173,4 @@ The existing bridge and manual serial tester remain standalone alternatives, not
 4. Track actual measured performance and explicit validation gaps. Simulator, compile and mock results are not substitutes for Android or real hardware tests.
 5. At each milestone: finish acceptance checklist, resolve reproducible regressions, update the roadmap and README commands, record evidence in testing docs, then create a stable release only after approval using the [release checklist](docs/README.md#release-checklist).
 
-**Next action** — Run the [physical phone checklist](companion/ANDROID.md#real-phone-acceptance-checklist) on the beta APK, including access revocation and screen-off playback. Record the results before promoting V0.8.1.
+**Next action** — Plan V0.8.2 personalization. Retain the [Android regression checklist](companion/ANDROID.md#real-phone-acceptance-checklist) for future builds.

@@ -1,4 +1,4 @@
-# MeowPod companion · V0.8.1 beta
+# MeowPod companion · V0.8.1
 
 **Android phone** · [Install the test APK and check live playback](ANDROID.md).
 
@@ -136,6 +136,6 @@ The Python gateway is the sole owner of the simulated MeowLink serial port, usin
 
 **Artwork timing** — All four covers in the two-packet test reached the display without recovery probes. Transfers took 17–33 seconds excluding preparation. One four-packet attempt needed a restart. Missed acknowledgements were reported when Wokwi was hidden. Keep the simulator visible and try `python tools/meowpod_gateway.py --window 2 --verbose` from the repository root if needed. These timings are specific to the simulator setup.
 
-The [Android beta](ANDROID.md) adds native music access and an optional phone relay. Real phone acceptance is pending. Direct BLE still requires real hardware. No firmware/Python bridge behavior is changed by this app foundation.
+The [Android companion](ANDROID.md) adds native music access and an optional phone relay. See [phone test results](../docs/testing.md#android-companion). Direct BLE still requires real hardware.
 
 The included LICENSE records the Expo starter template attribution; it does not change the parent project licensing.

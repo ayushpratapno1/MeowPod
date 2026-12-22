@@ -1,6 +1,6 @@
-# MeowPod V0.8.1 Android beta
+# MeowPod V0.8.1 Android companion
 
-Start with **phone only**. You can use the demo and view Android playback without Expo Go, Metro, Wokwi, a laptop or a streaming account connected to MeowPod. A physical Android test is still required. The existing [web companion](README.md) stays available.
+Start with **phone only**. You can use the demo and view Android playback without Expo Go, Metro, Wokwi, a laptop or a streaming account connected to MeowPod. See [device testing](../docs/testing.md#android-companion). The existing [web companion](README.md) stays available.
 
 ## Install the test APK
 
@@ -24,7 +24,7 @@ The system-bound listener receives changes in the background while Android allow
 This is a separate Android relay. It does not open the Windows/browser gateway to your network. Use only a trusted private Wi-Fi network. Stop all other serial clients, including the Windows gateway, before starting.
 
 1. Start the color simulator on the laptop. Keep Wokwi visible. Run `ipconfig` to find the laptop's Wi-Fi IPv4 address.
-2. In Windows Command Prompt at the repository root on beta, replace the example IP with that address.
+2. In Windows Command Prompt at the V0.8.1 repository root, replace the example IP with that address.
 
 ```bat
 python -m pip install -r tools/requirements-v0.8.1-phone.txt
@@ -39,6 +39,8 @@ python tools/meowpod_phone.py --bind 192.168.1.23
 While paired, the app sends the current title, artist, player package, timeline, playback state and scaled cover to the specified laptop over TLS. The laptop converts the cover to MeowLink format and forwards it to Wokwi. If automatic reconnect is enabled, sharing can resume after a network interruption while the pairing remains in memory. The certificate lasts one day. Start a new relay session to pair again.
 
 ## Real phone acceptance checklist
+
+Use a fresh copy for each build. Record individual results separately.
 
 - [ ] Record phone model, Android version, build run and player versions. Use synthetic track names or redact private data in reports.
 - [ ] Verify cold start without Metro, demo, theme persistence, and denied-access behavior.

@@ -1,4 +1,14 @@
-# V0.7 testing and reproducibility
+# Testing and reproducibility
+
+## Android companion
+
+[Build 43](https://github.com/ayushpratapno1/MeowPod/actions/runs/51127088197) passed all ten jobs on `2abc369`, including the ARM APK, companion UI, native codecs, Python, Windows and three firmware targets. The release cleanup changes documentation and repository maintenance only.
+
+The maintainer reported successful Android playback, background use, pairing and display updates in Wokwi. The relay regression test covers Apple Music, Spotify, YouTube Music and unknown package IDs. Separate results for permission revocation and every player’s seek and missing-art cases were not recorded. Repeat the [manual checks](../companion/ANDROID.md#real-phone-acceptance-checklist) when testing new builds.
+
+Observed artwork transfers took 36.9–100.7 seconds in one simulator session with earlier acknowledgement timeouts. Keep Wokwi visible and check for competing serial clients. These timings do not establish physical device performance. CI APKs use temporary signing keys.
+
+## Firmware and Windows baseline
 
 [All test commands](../README.md#tests) · [Windows imports and native builds](README.md#developer-commands) · [Manual acceptance checklist](v0.7-windows-bridge.md#acceptance-checklist-manual-windows--wokwi)
 

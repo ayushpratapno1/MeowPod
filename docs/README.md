@@ -1,8 +1,8 @@
-# MeowPod V0.8 documentation
+# MeowPod V0.8.1 documentation
 
-[Everyday start](../README.md#everyday-start) · [Stable V0.8 notes](../CHANGELOG.md) · [Roadmap](../ROADMAP.md) · [Companion UI plan](companion-ui.md) · [Companion setup](../companion/README.md) · [Release history](../CHANGELOG.md)
+[Everyday start](../README.md#everyday-start) · [Stable V0.8.1 notes](../CHANGELOG.md) · [Roadmap](../ROADMAP.md) · [Companion UI plan](companion-ui.md) · [Companion setup](../companion/README.md) · [Release history](../CHANGELOG.md)
 
-The [living development roadmap](../ROADMAP.md) is the source for completed milestones and future planning. The commands below describe the implemented V0.7 baseline, with V0.8 companion/gateway commands linked separately.
+The [living development roadmap](../ROADMAP.md) is the source for completed milestones and future planning. The commands below describe the implemented V0.7 baseline, with separate [Android instructions](../companion/ANDROID.md) and [phone test results](testing.md#android-companion).
 
 ## Command index
 
@@ -70,7 +70,7 @@ python tools/check_native_codecs.py --help
 
 ## Release checklist
 
-For maintainers only. [V0.7](https://github.com/ayushpratapno1/MeowPod/releases/tag/v0.7) already exists. Leave that tag in place.
+For maintainers only. Check existing tags before creating a release. Use the tested main commit. [V0.7](https://github.com/ayushpratapno1/MeowPod/releases/tag/v0.7) already exists. Leave that tag in place.
 
 1. Check the [working tree and branch comparison](../README.md#git-and-releases), run tests and complete [Windows and Wokwi checks](v0.7-windows-bridge.md#acceptance-checklist-manual-windows--wokwi). Confirm the exact `beta` commit passed CI.
 2. For a future approved release, start with a clean checkout. If direct pushes are allowed and local `main` has no extra commits, fast-forward it to the tested branch. Stop on any Git error. Review the final log before pushing. Use a pull request when required by branch protection.
