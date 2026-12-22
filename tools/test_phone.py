@@ -36,6 +36,12 @@ def cover(size=160):
 
 
 class PhoneTests(unittest.TestCase):
+    def test_android_player_service_ids(self):
+        for package, expected in (("com.apple.android.music", 2), ("com.spotify.music", 0),
+                                  ("com.google.android.apps.youtube.music", 1), ("unknown", 3)):
+            with self.subTest(package=package):
+                self.assertEqual(decode_media(track(source=package), ThumbnailCache()).service, expected)
+
     def test_explicit_private_lan_only(self):
         for address in ("0.0.0.0", "127.0.0.1", "192.0.2.20", "172.32.0.2", "169.254.1.1"):
             with self.assertRaises(argparse.ArgumentTypeError):
