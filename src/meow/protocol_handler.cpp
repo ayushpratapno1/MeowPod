@@ -8,14 +8,27 @@
 
 namespace meow {
 namespace {uint32_t rejected=0,offsetErrors=0,hostTimeouts=0;}
+namespace {
+ DisplayRevision displayState;
+ bool subscribed=false;
+ void describe(char* out,size_t size,const char* name){
+  snprintf(out,size,"%s %lu %u %u 0",name,static_cast<unsigned long>(displayState.revision),
+           unsigned(displayState.view),unsigned(displayState.cat));
+ }
+}
+void notifyDisplayChange(){
+ if(!subscribed||!host.active||!displayState.observe(app))return;
+ char line[56];describe(line,sizeof(line),"STATE_CHANGED");sendEvent(line);
+}
 bool printable(const uint8_t* p,size_t n){for(size_t i=0;i<n;i++)if(p[i]<32||p[i]>126)return false;return true;}
 void handlePacket(const MeowLink::Packet& p){
  using namespace MeowLink;
  const uint8_t* d=p.data;const uint16_t n=p.len;
- auto ok=[&](const char* why="DONE"){host.lastSeen=millis();sendAck(p.seq,true,why);};
+ auto ok=[&](const char* why="DONE"){host.lastSeen=millis();notifyDisplayChange();sendAck(p.seq,true,why);};
  auto err=[&](const char* why){rejected++;if(strcmp(why,"ART_OFFSET")==0)offsetErrors++;sendAck(p.seq,false,why);};
  if(p.type==Hello){
   if(n){err("LENGTH");return;}
+  subscribed=false;displayState=DisplayRevision{};
   app.automatic=false;app.demoMode=false;app.demoPlaying=false;host.active=true;beginSerialViewSession(host);clearTrack();if(app.mode==Boot)change(Idle);
   ok(helloCapability());
   return;
@@ -29,7 +42,7 @@ void handlePacket(const MeowLink::Packet& p){
  case Capabilities:{
   if(n){err("LENGTH");return;}
   char caps[96];
-  snprintf(caps,sizeof(caps),"CAPS 1 %u %u %lu 160 160",unsigned(MAX_PAYLOAD),unsigned(maxArtworkWindow()),static_cast<unsigned long>(FeaturePacked|FeatureRice|FeatureResume|FeatureStats|FeatureDisplayed|FeatureView));
+  snprintf(caps,sizeof(caps),"CAPS 1 %u %u %lu 160 160",unsigned(MAX_PAYLOAD),unsigned(maxArtworkWindow()),static_cast<unsigned long>(FeaturePacked|FeatureRice|FeatureResume|FeatureStats|FeatureDisplayed|FeatureView|FeatureState|FeatureCat));
   ok(caps);return;
  }
  case LinkStats:{
@@ -45,7 +58,16 @@ void handlePacket(const MeowLink::Packet& p){
   snprintf(report,sizeof(report),"OFFSET %lu %08lx",static_cast<unsigned long>(artCache.received),static_cast<unsigned long>(artCache.crc^0xffffffffu));
   ok(report);return;
  }
- case SetView:{if(n!=1||d[0]>1){err("VIEW_FIELDS");return;}app.automatic=false;change(d[0]?Music:Idle);ok();return;}
+ case GetState:{
+  if(n){err("LENGTH");return;}
+  subscribed=true;displayState.observe(app);
+  char line[56];describe(line,sizeof(line),"STATE");ok(line);return;
+ }
+ case SetCat:{
+  if(n!=1||!selectCat(app,ui,d[0])){err("CAT_FIELDS");return;}
+  ok();return;
+ }
+ case SetView:{if(n==1&&d[0]==2){err("IMAGE_UNAVAILABLE");return;}if(n!=1||d[0]>1){err("VIEW_FIELDS");return;}app.automatic=false;change(d[0]?Music:Idle);ok();return;}
  case Ping:if(n){err("LENGTH");return;}ok();return;
  case MeowLink::Idle:if(n){err("LENGTH");return;}toIdle();ok();return;
  case Track:{

@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "meow/state.h"
+#include "meow/protocol_handler.h"
 #include "meow/hardware.h"
 #include "meow/display.h"
 #include "meow/ui_music.h"
@@ -35,7 +36,7 @@ void handleButtons(uint32_t now){
  if(buttons.next||buttons.mode){
   app.automatic=false;
   if(buttons.mode)change(isMusic(app.mode)?Idle:Music);
-  else if(app.mode==Idle){app.cat=(app.cat+1)%3;ui.full=true;}
+  else if(app.mode==Idle){selectCat(app,ui,(app.cat+1)%3);}
  }
 }
 
@@ -65,6 +66,7 @@ void loop(){
  advancePlayback(app,host,elapsed);
  pollLink();now=millis();
  handleButtons(now);
+ notifyDisplayChange();
  demo(now);
  if(ui.full){render();app.lastDraw=now;}
  else if(isMusic(app.mode))tickMusic(now);

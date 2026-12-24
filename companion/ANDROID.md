@@ -33,7 +33,7 @@ python tools/meowpod_phone.py --bind 192.168.1.23
 
 3. Transfer the complete private pairing string directly to your phone. It includes the IPv4 address, temporary TLS certificate fingerprint and access token. Keep it out of screenshots, chat, cloud clipboards and logs. The relay accepts one authenticated client on TCP 8766. Do not forward this port or expose it to the internet.
 4. Open **Music access & pairing**. Paste the string, choose **Pair and share music**, then check for **MeowLink verified**. Wi-Fi client isolation or a firewall may block pairing. A fresh relay process prints a new code.
-5. Check **Music** for artwork and device acknowledgements. On Home, switch between Cats and Music. The preview reflects the last acknowledged selection. The firmware cannot report physical button changes.
+5. Check **Music** for artwork and device acknowledgements. On Home, switch between Cats and Music. With V0.8.2 state reporting, Home follows the device mode and selected cat, including button changes. Earlier firmware provides only mode acknowledgements. Customize remains a local preview.
 6. Select **Disconnect laptop** to end sharing. Stop the relay with Ctrl+C. The previous track can remain visible on the simulator. Stop Wokwi as well to clear the display.
 
 While paired, the app sends the current title, artist, player package, timeline, playback state and scaled cover to the specified laptop over TLS. The laptop converts the cover to MeowLink format and forwards it to Wokwi. If automatic reconnect is enabled, sharing can resume after a network interruption while the pairing remains in memory. The certificate lasts one day. Start a new relay session to pair again.

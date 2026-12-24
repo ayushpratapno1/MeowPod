@@ -5,8 +5,8 @@
 namespace MeowLink {
 constexpr uint8_t VERSION=1;
 constexpr size_t MAX_PAYLOAD=520;
-enum Command:uint8_t {Hello=1,Track=2,State=3,ArtBegin=4,ArtChunk=5,ArtEnd=6,Idle=7,Demo=8,Ping=9,ArtAbort=10,ArtPacked=11,ArtRice=12,Capabilities=13,ArtStatus=14,LinkStats=15,SetView=16};
-enum Feature:uint32_t {FeaturePacked=1,FeatureRice=2,FeatureResume=4,FeatureStats=8,FeatureDisplayed=16,FeatureView=32};
+enum Command:uint8_t {Hello=1,Track=2,State=3,ArtBegin=4,ArtChunk=5,ArtEnd=6,Idle=7,Demo=8,Ping=9,ArtAbort=10,ArtPacked=11,ArtRice=12,Capabilities=13,ArtStatus=14,LinkStats=15,SetView=16,GetState=17,SetCat=18};
+enum Feature:uint32_t {FeaturePacked=1,FeatureRice=2,FeatureResume=4,FeatureStats=8,FeatureDisplayed=16,FeatureView=32,FeatureState=64,FeatureCat=128};
 inline uint16_t u16(const uint8_t* p){return uint16_t(p[0])|(uint16_t(p[1])<<8);}
 inline uint32_t u32(const uint8_t* p){return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);}
 inline uint32_t crcUpdate(uint32_t crc,const uint8_t* p,size_t n){

@@ -28,6 +28,21 @@ struct ArtCache {
  uint32_t cachedId=0,receivingId=0,received=0,crc=0; // Keep the entire large cache zero-initialized in BSS.
 };
 struct UiFlags {bool full=true,progress=false,cover=false;};
+// Revisions are scoped to a HELLO session. Mode 2 is reserved for photos.
+struct DisplayRevision {
+ uint32_t revision=0;
+ uint8_t view=255,cat=255;
+ bool observe(const AppState& a){
+  const uint8_t next=a.mode==Music?1:0;
+  if(view==next&&cat==a.cat)return false;
+  view=next;cat=a.cat;++revision;return true;
+ }
+};
+inline bool selectCat(AppState& a,UiFlags& flags,uint8_t id){
+ if(id>=3)return false;
+ if(a.cat!=id&&a.mode==Idle)flags.full=true;
+ a.cat=id;return true;
+}
 struct Theme {const char* name;const char* title;const char* artist;uint16_t bg,accent,art;};
 extern AppState app;
 extern HostState host;

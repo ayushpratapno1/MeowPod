@@ -75,11 +75,11 @@ export function PodPreview({ width = 216 }: { width?: number }) {
             <Txt kind="label" style={{color:'#FFF',fontSize:13,textAlign:'center'}} numberOfLines={1}>{device.media?.title ?? 'No session'}</Txt>
             <Txt kind="small" style={{color:'#BCB9CB',fontSize:10,textAlign:'center'}} numberOfLines={1}>{device.media?.artist ?? 'Waiting for media'}</Txt>
             <Progress media={device.media} compact/>
-          </View> : <View style={{width:'79%',height:'79%'}}><CatArt id={device.cat} animated={device.demo}/></View>}
+          </View> : <View style={{width:'79%',height:'79%'}}><CatArt id={device.demo ? device.cat : gateway.snapshot?.device.cat ?? device.cat} animated={device.demo}/></View>}
         </View>
         <View style={{width:32,height:3,borderRadius:2,backgroundColor:'#71717A',position:'absolute',bottom:3,alignSelf:'center'}}/>
       </View>
     </View>
-    <Row style={{gap:5}}><Cat size={14} color={colors.secondary}/><Txt kind="small" tone="muted">{device.demo ? 'Demo display preview' : linked ? device.mode ? 'Last acknowledged mode · illustrative' : 'Actual Pod mode unknown · illustrative' : 'Illustrative preview'}</Txt></Row>
+    <Row style={{gap:5}}><Cat size={14} color={colors.secondary}/><Txt kind="small" tone="muted">{device.demo ? 'Demo display preview' : linked ? gateway.snapshot?.device.cat ? 'Device state · illustrative' : device.mode ? 'Last acknowledged mode · illustrative' : 'Actual Pod mode unknown · illustrative' : 'Illustrative preview'}</Txt></Row>
   </View>;
 }

@@ -24,7 +24,7 @@ SERVICES = {"spotify": 0, "youtube": 1, "apple": 2, "other": 3}
 class Cmd(IntEnum):
     HELLO=1; TRACK=2; STATE=3; ART_BEGIN=4; ART_CHUNK=5; ART_END=6
     IDLE=7; DEMO=8; PING=9; ART_ABORT=10; ART_PACKED=11; ART_RICE=12
-    CAPABILITIES=13; ART_STATUS=14; LINK_STATS=15; SET_VIEW=16
+    CAPABILITIES=13; ART_STATUS=14; LINK_STATS=15; SET_VIEW=16; GET_STATE=17; SET_CAT=18
 
 def frame(cmd, seq, payload=b""):
     if len(payload)>520:
@@ -140,6 +140,18 @@ FEATURE_RESUME=4
 FEATURE_STATS=8
 FEATURE_DISPLAYED=16
 FEATURE_VIEW=32
+FEATURE_STATE=64
+FEATURE_CAT=128
+CATS=("scuba","banana","happy")
+
+def parse_display(report, prefix="STATE"):
+    fields=report.split()
+    if (len(fields)!=5 or fields[0]!=prefix or not fields[1].isascii()
+            or not fields[1].isdigit() or len(fields[1])>10 or int(fields[1])>0xffffffff
+            or fields[2] not in ("0","1") or fields[3] not in ("0","1","2") or fields[4]!="0"):
+        raise ProtocolError("Invalid device display report")
+    return int(fields[1]), ("cats","music")[int(fields[2])], CATS[int(fields[3])]
+
 
 def parse_capabilities(reply):
     fields=reply.split()
@@ -407,6 +419,17 @@ class Session:
             message=f"{'Playing' if play else 'Paused'} at {p//60000}:{p//1000%60:02d} (device acknowledged)."
             if announce:print(message)
             else:self.link.diagnostic(message)
+    def display(self):
+        with self.link.lock:
+            if not self.claimed:self.hello()
+            if not self.link.features&FEATURE_STATE:raise ProtocolError("Display reporting unavailable")
+            return parse_display(self.link.request(Cmd.GET_STATE))
+    def cat(self,name):
+        if name not in CATS:raise ValueError("Choose scuba, banana or happy")
+        with self.link.lock:
+            if not self.claimed:self.hello()
+            if not self.link.features&FEATURE_CAT:raise ProtocolError("Cat selection unavailable")
+            self.link.request(Cmd.SET_CAT,bytes([CATS.index(name)]))
     def view(self,music):
         """Select a screen without changing track metadata or playback."""
         with self.link.lock:
@@ -436,6 +459,8 @@ HELP="""Commands at the meowpod> prompt
   load "Song title" "Artist name" duration_seconds spotify|youtube|apple|other ["C:/path/cover.jpg"]
   sample             load generated test cover and metadata
   noart              load a track with a fallback cover
+  display            query revision, screen and selected cat
+  cat NAME           select scuba, banana or happy without switching screens
   music / cats       select display mode without changing playback
   play / pause       simulate host playback state (not device controls)
   status             show host playback state
@@ -487,6 +512,8 @@ def main():
                     with link.lock:
                         pos=session.current()
                         print(f"Host: {'playing' if session.playing else 'paused'} at {pos//60000}:{pos//1000%60:02d}; track={session.ident}; connected={session.claimed}")
+                elif cmd=="display":print(session.display())
+                elif cmd=="cat" and len(parts)==2:session.cat(parts[1].lower())
                 elif cmd=="music":session.view(True)
                 elif cmd=="cats":session.view(False)
                 elif cmd=="play":session.state(playing=True)

@@ -45,3 +45,10 @@ test('no media clears previous cover',()=>{
   const p=parseSnapshot({...packet,media:null},parseSnapshot(packet,null));
   assert.equal(p?.media,null);
 });
+
+test('device cat is optional, validated and cleared on disconnect',()=>{
+  const device={...packet.device,mode:'cats',cat:'happy',displayRevision:0};
+  assert.equal(parseSnapshot({...packet,device},null)?.device.cat,'happy');
+  assert.equal(parseSnapshot({...packet,device:{...device,cat:'other'}},null),null);
+  assert.equal(parseSnapshot({...packet,device:{...device,connected:false}},null)?.device.cat,null);
+});

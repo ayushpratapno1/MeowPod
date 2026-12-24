@@ -5,6 +5,17 @@
 #include <cstdio>
 using namespace meow;
 int main(){
+ {
+  DisplayRevision r;
+  AppState pod;UiFlags f;
+  pod.mode=Idle;f.full=false;
+  assert(r.observe(pod)&&r.revision==1&&!r.observe(pod));
+  assert(!selectCat(pod,f,3)&&!f.full&&!r.observe(pod));
+  assert(selectCat(pod,f,2)&&f.full&&r.observe(pod)&&r.cat==2);
+  pod.mode=Music;f.full=false;
+  assert(selectCat(pod,f,1)&&!f.full&&r.observe(pod)&&r.view==1);
+  assert(pod.mode==Music&&r.revision==3);
+ }
  AppState a;HostState h;UiFlags flags;
  assert(a.mode==Boot&&!a.automatic&&!a.demoMode&&flags.full);
  transition(a,flags,Idle,5);
@@ -149,4 +160,3 @@ int main(){
  assert(paused.x0==paused.x1);
  puts("Display mode, playback clock, sprite scaling and progress bar tests passed");
 }
-

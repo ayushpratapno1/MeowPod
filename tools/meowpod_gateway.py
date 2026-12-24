@@ -16,7 +16,7 @@ from PIL import Image
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
-from meowpod_serial import Cmd, FEATURE_VIEW, Link, ProtocolError, SERVICES, Session
+from meowpod_serial import Cmd, FEATURE_VIEW, FEATURE_STATE, parse_display, Link, ProtocolError, SERVICES, Session
 from meowpod_windows import Latest, Mirror, WindowsSource, observe
 
 PORT = 8765
@@ -30,6 +30,7 @@ class GatewayState:
         self.lock = threading.RLock()
         self.connected = False
         self.error = "Waiting for MeowLink"
+        self.revision = self.cat = None
         self.mode = None
         self.track = self.art = self.displayed = None
         self.acked_duration = None
@@ -42,6 +43,7 @@ class GatewayState:
     def link_status(self, connected, error="", window=None):
         with self.lock:
             self.generation += 1
+            self.revision = self.cat = None
             self.connected, self.error, self.window = connected, error, window
             self.mode = self.track = self.art = self.displayed = None
             self.acked_duration = None
@@ -51,6 +53,16 @@ class GatewayState:
                 self.command = None
                 if future.set_running_or_notify_cancel():
                     future.set_result((False, "Device connection changed"))
+
+    def observe_display(self, report):
+        revision, mode, cat = report
+        with self.lock:
+            if not self.connected:
+                return
+            # Unsigned serial arithmetic accepts wrap, never a delayed older event.
+            if self.revision is not None and (revision - self.revision) % (1 << 32) >= (1 << 31):
+                return
+            self.revision, self.mode, self.cat = revision, mode, cat
 
     def submit(self, mode):
         future = Future()
@@ -89,6 +101,7 @@ class GatewayState:
                                and self.art == media.art[0])
             return {
                 "connected": self.connected, "error": self.error,
+                "cat": self.cat, "displayRevision": self.revision,
                 "mode": self.mode, "generation": self.generation, "window": self.window,
                 "metadataAck": art_matches and self.acked_duration == media.duration,
                 "artwork": self.art_state if art_matches else "pending",
@@ -127,6 +140,11 @@ class GatewayLink(Link):
             with self.gateway.lock:
                 for event in self.events:
                     fields = event.split()
+                    if fields[:1] == ["STATE_CHANGED"] and self.features & FEATURE_STATE:
+                        try:
+                            self.gateway.observe_display(parse_display(event, "STATE_CHANGED"))
+                        except ProtocolError:
+                            self.diagnostic("Ignoring malformed display event")
                     if len(fields) == 3 and fields[0] == "ART_DISPLAYED":
                         try:
                             self.gateway.displayed = (int(fields[2]), int(fields[1]))  # wire: artId trackId
@@ -153,6 +171,7 @@ class GatewayMirror(Mirror):
     def __init__(self, link, latest, stop, state, session):
         super().__init__(link, latest, stop)
         self.gateway, self.session = state, session
+        self.next_display = time.monotonic() + 10
 
     def checkpoint(self, art_id):
         super().checkpoint(art_id)
@@ -161,6 +180,9 @@ class GatewayMirror(Mirror):
     def pump(self):
         self.gateway.apply(self.session)
         super().pump()
+        if self.link.features & FEATURE_STATE and time.monotonic() >= self.next_display:
+            self.gateway.observe_display(self.session.display())
+            self.next_display = time.monotonic() + 10
         with self.gateway.lock:
             self.gateway.window = self.link.window
 
@@ -178,7 +200,10 @@ def serial_worker(args, latest, stop, state, make_link=GatewayLink):
                 session.hello()
                 if not link.features & FEATURE_VIEW:
                     raise ProtocolError("Gateway requires V0.6.5 or newer")
+                initial = session.display() if link.features & FEATURE_STATE else None
                 state.link_status(True, window=link.window)
+                if initial is not None:
+                    state.observe_display(initial)
                 print("MeowPod connected.", flush=True)
                 mirror = GatewayMirror(link, latest, stop, state, session)
                 while not stop.is_set():

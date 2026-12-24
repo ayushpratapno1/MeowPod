@@ -54,7 +54,7 @@ Unicode and static image upload have not been dropped. They are tracked below, w
 | --- | --- | --- |
 | **V0.8** | Cross-platform companion foundation, web preview and Wokwi gateway | Stable |
 | V0.8.1 | Native Android media access and APK validation | Stable |
-| V0.8.2 | Still-image upload and display personalization | Phase 1 |
+| V0.8.2 | Still-image upload and display personalization | Phase 2 |
 | V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Planned; hardware required |
 | V0.9.1 | Portable power, controls and enclosure | Planned; physical validation required |
 | V1.0 | Complete portable MeowPod release | Planned |
@@ -112,7 +112,8 @@ The existing bridge and manual serial tester remain standalone alternatives, not
 
 - [ ] Design Image mode, gallery picker, resize/crop preview, upload progress and cancellation.
 - [x] [Phase 1 design and static RAM/flash measurements](docs/v0.8.2-photo-budget.md). Trial 120 × 140 RGB565, scaled 2× with Fit or Fill. One RAM-only photo. Re-upload manually after restart.
-- [ ] Extend firmware/protocol only where necessary for image mode, remote cat selection and reliable device-state reporting. The existing SET_VIEW command only selects Cat/Music; these additions are not V0.7 features.
+- [x] [Phase 2](docs/v0.8.2-device-state.md) adds negotiated display reports and serial cat selection. Verify on Wokwi before release.
+- [ ] Connect Customize controls and implement verified Image mode in later phases.
 - [ ] Reuse verified data transfer and CRC principles; reject malformed/oversize uploads, isolate custom images from album-art cache, safely handle interrupted transfers and report completion once verified.
 - [ ] Add a small set of display settings when supported (e.g. cat selection; brightness only if the physical backlight supports it). No mobile GIF uploading or music playback buttons.
 - [ ] Measure heap, stack/flash impact, decoded image size, transfer time and responsiveness. Test mode changes, song changes, cancellation and disconnect during upload.
@@ -173,4 +174,4 @@ The existing bridge and manual serial tester remain standalone alternatives, not
 4. Track actual measured performance and explicit validation gaps. Simulator, compile and mock results are not substitutes for Android or real hardware tests.
 5. At each milestone: finish acceptance checklist, resolve reproducible regressions, update the roadmap and README commands, record evidence in testing docs, then create a stable release only after approval using the [release checklist](docs/README.md#release-checklist).
 
-**Next action** — Capture the [runtime probe readings](docs/v0.8.2-photo-budget.md#reproduce-and-validate) and then implement negotiated device state reporting. Retain the [Android regression checklist](companion/ANDROID.md#real-phone-acceptance-checklist) for future builds.
+**Next action** — Verify button synchronization and reconnects before adding remote selection to Customize. Retain the [Android regression checklist](companion/ANDROID.md#real-phone-acceptance-checklist) for future builds.

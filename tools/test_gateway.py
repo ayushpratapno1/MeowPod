@@ -28,6 +28,35 @@ class StateTests(unittest.TestCase):
         self.state = GatewayState()
         self.state.link_status(True, window=4)
 
+    @patch("serial.serial_for_url")
+    def test_button_events_and_resync(self, serial):
+        from meowpod_serial import Session, FEATURE_STATE, FEATURE_CAT
+        link = GatewayLink(self.state, "COM1")
+        session = Session(link)
+        session.claimed = True
+        with self.assertRaises(ProtocolError):
+            session.display()
+        with self.assertRaises(ProtocolError):
+            session.cat("banana")
+        link.features = FEATURE_STATE | FEATURE_CAT
+        serial.return_value.read_until.side_effect = [
+            b"MP ACK 1 OK STATE 4294967295 1 0 0\n",
+            b"MP EVENT STATE_CHANGED 0 0 1 0\n",
+            b"MP EVENT STATE_CHANGED 4294967295 1 0 0\n",
+            b"MP EVENT STATE_CHANGED 1 0 9 0\n",
+            b"MP ACK 2 OK DONE\n",
+            b"MP ACK 3 OK STATE 2 1 2 0\n",
+        ]
+        self.state.observe_display(session.display())
+        self.assertEqual(self.state.mode, "music")
+        session.cat("banana")
+        self.assertEqual((self.state.mode, self.state.cat), ("cats", "banana"))
+        self.state.observe_display(session.display())
+        self.assertEqual(self.state.snapshot(None)["cat"], "happy")
+        self.state.link_status(False)
+        self.assertIsNone(self.state.cat)
+        link.close()
+
     def test_mode_not_optimistic_and_ack_only(self):
         future = self.state.submit("music")
         self.assertIsNone(self.state.mode)

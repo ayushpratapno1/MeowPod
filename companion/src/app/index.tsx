@@ -36,7 +36,7 @@ export default function Home() {
             <Choice label="Cats" icon={Cat} selected={device.mode==='cats'} disabled={!canSelect} onPress={()=>selectMode('cats')}/>
             <Choice label="Music" icon={Music2} selected={device.mode==='music'} disabled={!canSelect} onPress={()=>selectMode('music')}/>
           </View>
-          <Txt kind="small" tone="muted">{device.demo?'Changes the local preview, not a connected Pod.':gateway.pending?'Waiting for the device ACK…':linked?'Only the last acknowledged app selection is known; physical button changes are not reported.':'Available after a device connection.'}</Txt>
+          <Txt kind="small" tone="muted">{device.demo?'Changes the local preview, not a connected Pod.':gateway.pending?'Waiting for the device ACK…':linked?gateway.snapshot?.device.cat?'Synced with the Pod, including button changes.':'Showing the last acknowledged selection. This firmware does not report button changes.':'Available after a device connection.'}</Txt>
           {gateway.result!==''&&<Txt kind="small" tone="muted">{gateway.result}</Txt>}
         </Card>
         <Card>
