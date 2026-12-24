@@ -43,9 +43,16 @@ void handleButtons(uint32_t now){
 }
 using namespace meow;
 
+#ifdef MEOW_PHOTO_PROBE
+namespace meow { void printPhotoProbe(); }
+#endif
+
 void setup(){
  beginSerial();
  beginDisplay();
+#ifdef MEOW_PHOTO_PROBE
+ printPhotoProbe();
+#endif
  cancelArt(); // Restore original CRC seed without embedding the 50 KiB cache in flash.
  if(!musicBuffersReady())Serial.println("WARN: rendering buffer allocation failed");
  app.entered=app.lastClock=millis();render();
