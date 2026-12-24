@@ -87,6 +87,33 @@ class PhoneSocketTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(await ws.recv())["type"], "ready")
         self.assertEqual(json.loads(await ws.recv())["revision"], -1)
 
+    async def test_cat_selection_during_music(self):
+        self.state.link_status(True, can_set_cat=True)
+        self.state.observe_display((1, "music", "scuba"))
+        async with connect(self.url, ssl=self.client) as ws:
+            await self.pair(ws)
+            await ws.send(json.dumps(dict(type="set_cat", id=7, cat="happy")))
+            for _ in range(100):
+                if self.state.command:
+                    break
+                await asyncio.sleep(.01)
+            session = Mock()
+            session.display.return_value = (2, "music", "happy")
+            self.state.apply(session)
+            session.cat.assert_called_once_with("happy")
+            session.view.assert_not_called()
+            self.assertEqual(self.state.mode, "music")
+            self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 3)),
+                             dict(type="result", id=7, ok=True))
+
+    async def test_invalid_cat_rejected(self):
+        async with connect(self.url, ssl=self.client) as ws:
+            await self.pair(ws)
+            await ws.send(json.dumps(dict(type="set_cat", id=7, cat="unknown")))
+            with self.assertRaises(ConnectionClosed):
+                await ws.recv()
+            self.assertIsNone(self.state.command)
+
     async def test_auth_and_origin(self):
         with self.assertRaises(InvalidStatus):
             async with connect(self.url, ssl=self.client, origin="http://localhost:8081"):

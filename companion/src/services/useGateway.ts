@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
-import type { ViewMode } from '../types/model';
+import type { CatId, ViewMode } from '../types/model';
 import { useWebGateway } from './useWebGateway';
 import { phoneState } from './phone';
 
@@ -11,6 +11,7 @@ type Reader = {
   connect: (code: string, retry: boolean) => Promise<void>;
   disconnect: () => Promise<void>;
   retry: (enabled: boolean) => Promise<void>;
+  selectCat: (cat: CatId) => Promise<void>;
   selectMode: (mode: ViewMode) => Promise<void>;
 };
 const android = Platform.OS === 'android';
@@ -63,6 +64,7 @@ export function useGateway(autoReconnect: boolean) {
     phone: { ...phone, settings: () => perform(reader?.settings()) },
     connect: (code:string) => perform(reader?.connect(code.trim(), autoReconnect)),
     disconnect: () => perform(reader?.disconnect()),
+    applyCat: (cat:CatId) => perform(reader?.selectCat(cat)),
     selectMode: (mode:ViewMode) => perform(reader?.selectMode(mode)),
   };
 }

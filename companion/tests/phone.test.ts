@@ -41,3 +41,15 @@ test('a new phone frame cannot inherit device ACKs from the previous one', () =>
   assert.equal(next?.artwork,'pending');
   assert.equal(phoneState({...frame,relay,access:'denied'}).snapshot,null);
 });
+
+test('remote cat selection needs explicit support and confirmed device state', () => {
+  const device = {...EMPTY_GATEWAY,connected:true,cat:'happy',displayRevision:3,mode:'music'};
+  const relay = {phase:'connected',pending:'banana',device} as const;
+  const previous = phoneState({...frame,relay});
+  assert.equal(previous.snapshot?.device.canSetCat,false);
+  const current = phoneState({...frame,relay:{...relay,device:{...device,canSetCat:true}}});
+  assert.equal(current.pending,'banana');
+  assert.equal(current.snapshot?.device.cat,'happy');
+  assert.equal(current.snapshot?.device.mode,'music');
+  assert.equal(current.snapshot?.device.canSetCat,true);
+});

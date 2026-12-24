@@ -33,10 +33,20 @@ python tools/meowpod_phone.py --bind 192.168.1.23
 
 3. Transfer the complete private pairing string directly to your phone. It includes the IPv4 address, temporary TLS certificate fingerprint and access token. Keep it out of screenshots, chat, cloud clipboards and logs. The relay accepts one authenticated client on TCP 8766. Do not forward this port or expose it to the internet.
 4. Open **Music access & pairing**. Paste the string, choose **Pair and share music**, then check for **MeowLink verified**. Wi-Fi client isolation or a firewall may block pairing. A fresh relay process prints a new code.
-5. Check **Music** for artwork and device acknowledgements. On Home, switch between Cats and Music. With V0.8.2 state reporting, Home follows the device mode and selected cat, including button changes. Earlier firmware provides only mode acknowledgements. Customize remains a local preview.
+5. Check **Music** for artwork and device acknowledgements. On Home, switch between Cats and Music. With V0.8.2 state reporting, Home follows the device mode and selected cat, including button changes. Earlier firmware provides only mode acknowledgements. Use [Customize](#remote-cat-selection) to apply a cat.
 6. Select **Disconnect laptop** to end sharing. Stop the relay with Ctrl+C. The previous track can remain visible on the simulator. Stop Wokwi as well to clear the display.
 
 While paired, the app sends the current title, artist, player package, timeline, playback state and scaled cover to the specified laptop over TLS. The laptop converts the cover to MeowLink format and forwards it to Wokwi. If automatic reconnect is enabled, sharing can resume after a network interruption while the pairing remains in memory. The certificate lasts one day. Start a new relay session to pair again.
+
+## Remote cat selection
+
+Use the Phase 2 or later color firmware and the Phase 3 relay and app together. Restart the Python relay after pulling changes. Pair again with the fresh private code. The browser gateway also supports the same controls.
+
+1. Open Customize and tap a cat. The preview changes locally. Save a favorite and reopen the app to check that the preference survives without sending a command.
+2. While in Cats, apply a different selection. Check the Pod and the **Selected on Pod** indicator. The relay sends SET_CAT and reads GET_STATE before confirming.
+3. While in Music, apply another cat. Music should stay visible until you tap **Show Cats**. Playback should continue.
+4. Use the simulator's next button to check the selected indicator follows the Pod independently of your preview. Try disconnecting and reconnecting. Confirm no command is replayed.
+5. With an older relay or unsupported firmware, preview and favorites remain local. Demo does not send commands.
 
 ## Real phone acceptance checklist
 

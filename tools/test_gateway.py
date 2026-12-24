@@ -57,6 +57,21 @@ class StateTests(unittest.TestCase):
         self.assertIsNone(self.state.cat)
         link.close()
 
+    def test_cat_needs_capability_and_readback(self):
+        self.assertFalse(self.state.submit("happy").result()[0])
+        self.state.link_status(True, can_set_cat=True)
+        self.state.observe_display((1, "music", "banana"))
+        session = Mock()
+        session.display.return_value = (2, "music", "scuba")
+        future = self.state.submit("happy")
+        self.assertEqual(self.state.cat, "banana")
+        self.state.apply(session)
+        self.assertFalse(future.result()[0])
+        self.assertEqual(self.state.cat, "scuba")
+        session.view.assert_not_called()
+        self.state.link_status(False)
+        self.assertFalse(self.state.snapshot(None)["canSetCat"])
+
     def test_mode_not_optimistic_and_ack_only(self):
         future = self.state.submit("music")
         self.assertIsNone(self.state.mode)
@@ -243,6 +258,28 @@ class SocketTests(unittest.IsolatedAsyncioTestCase):
             await ws.send(json.dumps({"type":"auth","token":"wrong"}))
             with self.assertRaises(ConnectionClosed):
                 await ws.recv()
+
+    async def test_browser_cat_confirmation(self):
+        self.state.link_status(True, can_set_cat=True)
+        self.state.observe_display((1, "cats", "scuba"))
+        async with connect(self.url, origin=ORIGINS[0]) as ws:
+            await self.pair(ws)
+            self.assertTrue(json.loads(await ws.recv())["device"]["canSetCat"])
+            await ws.send(json.dumps(dict(type="set_cat", id=5, cat="banana")))
+            for _ in range(100):
+                if self.state.command:
+                    break
+                await asyncio.sleep(.01)
+            session = Mock()
+            session.display.return_value = (2, "cats", "banana")
+            self.state.apply(session)
+            session.cat.assert_called_once_with("banana")
+            while True:
+                result = json.loads(await asyncio.wait_for(ws.recv(), 2))
+                if result["type"] == "result":
+                    break
+            self.assertTrue(result["ok"])
+            self.assertEqual(self.state.cat, "banana")
 
     async def test_snapshot_mode_ack_and_reconnect(self):
         self.state.link_status(True, window=4)

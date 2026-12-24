@@ -86,6 +86,11 @@ class MeowMediaModule : Module() {
       Unit
     }
 
+    AsyncFunction("selectCat") { cat: String ->
+      Phone.worker.post { Phone.relay.selectCat(cat) }
+      Unit
+    }
+
     AsyncFunction("selectMode") { mode: String ->
       Phone.worker.post { Phone.relay.selectMode(mode) }
       Unit

@@ -156,12 +156,20 @@ internal class PhoneRelay(private val handler: Handler) {
   }
 
   fun selectMode(mode: String) {
+    if (mode == "cats" || mode == "music") sendCommand("set_view", "mode", mode)
+  }
+
+  fun selectCat(cat: String) {
+    if (device?.optBoolean("canSetCat") == true && cat in listOf("scuba", "banana", "happy"))
+      sendCommand("set_cat", "cat", cat)
+  }
+
+  private fun sendCommand(type: String, key: String, value: String) {
     if (phase != "connected" || device?.optBoolean("connected") != true || pending.isNotEmpty()) return
-    require(mode == "cats" || mode == "music")
-    pending = mode
+    pending = value
     result = ""
-    serial++
-    if (socket?.send(JSONObject().put("type","set_view").put("mode",mode).put("id",serial).toString()) != true)
+    serial = if (serial == Int.MAX_VALUE) 1 else serial + 1
+    if (socket?.send(JSONObject().put("type",type).put(key,value).put("id",serial).toString()) != true)
       return lost(true)
     notifyUi()
   }
@@ -186,8 +194,11 @@ internal class PhoneRelay(private val handler: Handler) {
         confirmedRevision = data.getLong("revision")
       }
       "result" -> if (pending.isNotEmpty() && data.getInt("id") == serial) {
+        val catRequest = pending != "music" && pending != "cats"
         pending = ""
-        result = if (data.getBoolean("ok")) "Mode acknowledged by MeowLink." else "View change unconfirmed."
+        result = if (catRequest) {
+          if (data.getBoolean("ok")) "Cat confirmed." else "Cat selection unconfirmed. Try again."
+        } else if (data.getBoolean("ok")) "Mode acknowledged by MeowLink." else "View change unconfirmed."
       }
       else -> error("Unexpected message")
     }

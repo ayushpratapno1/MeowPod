@@ -53,6 +53,6 @@ export function phoneState(frame: Frame, previous?: { revision: number; media: M
   return {
     revision: frame.revision, media, access: frame.access, player: track ? providerName(track.source) : '',
     phase, snapshot, error: relay?.error ?? '', result: relay?.result ?? '',
-    pending: relay?.pending === 'music' || relay?.pending === 'cats' ? relay.pending : null,
+    pending: relay?.pending === 'scuba' || relay?.pending === 'banana' || relay?.pending === 'happy' || relay?.pending === 'music' || relay?.pending === 'cats' ? relay.pending : null,
   } as const;
 }

@@ -3,7 +3,7 @@ import type { CatId, MediaSnapshot, ViewMode } from '../types/model.ts';
 export const GATEWAY_URL = 'ws://127.0.0.1:8765';
 export type GatewayPhase = 'disconnected' | 'connecting' | 'connected' | 'retrying';
 export type GatewayDevice = {
-  cat?: CatId | null; displayRevision?: number | null;
+  canSetCat?: boolean; cat?: CatId | null; displayRevision?: number | null;
   connected: boolean; error: string; mode: ViewMode | null; generation: number;
   window: number | null; metadataAck: boolean;
   artwork: 'pending' | 'missing' | 'transferring' | 'verified' | 'cached'; displayed: boolean;
@@ -44,7 +44,7 @@ export function parseSnapshot(value: unknown, previous: GatewaySnapshot | null):
   const revision = d.displayRevision ?? null;
   if ((cat !== null && cat !== 'scuba' && cat !== 'banana' && cat !== 'happy') ||
       (revision !== null && !uint(revision)) || (cat === null) !== (revision === null)) return null;
-  const device: GatewayDevice = { cat:d.connected?cat:null, displayRevision:d.connected?revision:null,
+  const device: GatewayDevice = { canSetCat:d.connected && cat !== null && d.canSetCat === true, cat:d.connected?cat:null, displayRevision:d.connected?revision:null,
     connected:d.connected, error:d.error, mode:d.connected?d.mode:null,
     generation:d.generation, window:d.window, metadataAck:d.connected&&d.metadataAck,
     artwork:d.connected?d.artwork:'pending', displayed:d.connected&&d.displayed };

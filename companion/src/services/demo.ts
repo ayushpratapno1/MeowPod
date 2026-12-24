@@ -7,6 +7,8 @@ export function parsePreferences(value: unknown): Preferences {
   if (!value || typeof value !== 'object') return DEFAULT_PREFERENCES;
   const p = value as Partial<Preferences>;
   return {
+    ...(p.favoriteCat === 'scuba' || p.favoriteCat === 'banana' || p.favoriteCat === 'happy'
+      ? { favoriteCat:p.favoriteCat } : {}),
     theme: p.theme === 'light' || p.theme === 'system' || p.theme === 'dark' ? p.theme : 'dark',
     autoReconnect: typeof p.autoReconnect === 'boolean' ? p.autoReconnect : true,
     reduceMotion: typeof p.reduceMotion === 'boolean' ? p.reduceMotion : false,

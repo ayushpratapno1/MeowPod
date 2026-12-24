@@ -16,7 +16,7 @@ from PIL import Image
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
-from meowpod_serial import Cmd, FEATURE_VIEW, FEATURE_STATE, parse_display, Link, ProtocolError, SERVICES, Session
+from meowpod_serial import Cmd, FEATURE_VIEW, FEATURE_STATE, FEATURE_CAT, CATS, parse_display, Link, ProtocolError, SERVICES, Session
 from meowpod_windows import Latest, Mirror, WindowsSource, observe
 
 PORT = 8765
@@ -31,6 +31,7 @@ class GatewayState:
         self.connected = False
         self.error = "Waiting for MeowLink"
         self.revision = self.cat = None
+        self.can_set_cat = False
         self.mode = None
         self.track = self.art = self.displayed = None
         self.acked_duration = None
@@ -40,9 +41,10 @@ class GatewayState:
         self.generation = 0
         self.source_status = "waiting"
 
-    def link_status(self, connected, error="", window=None):
+    def link_status(self, connected, error="", window=None, can_set_cat=False):
         with self.lock:
             self.generation += 1
+            self.can_set_cat = connected and can_set_cat
             self.revision = self.cat = None
             self.connected, self.error, self.window = connected, error, window
             self.mode = self.track = self.art = self.displayed = None
@@ -67,7 +69,9 @@ class GatewayState:
     def submit(self, mode):
         future = Future()
         with self.lock:
-            if not self.connected or self.command is not None:
+            if mode not in ("cats", "music") and (mode not in CATS or not self.can_set_cat):
+                future.set_result((False, "Cat selection unavailable"))
+            elif not self.connected or self.command is not None:
                 future.set_result((False, "Device unavailable or command already queued"))
             else:
                 self.command = (mode, future)
@@ -84,11 +88,19 @@ class GatewayState:
         if not future.set_running_or_notify_cancel():
             return
         try:
+            if mode in CATS:
+                session.cat(mode)
+                # Require an authoritative readback even if the change event was lost.
+                report = session.display()
+                self.observe_display(report)
+                confirmed = report[2] == mode
+                future.set_result((confirmed, "Cat confirmed" if confirmed else "Cat selection changed"))
+                return
             session.view(mode == "music")
         except (OSError, TimeoutError, ProtocolError):
             with self.lock:
                 self.mode = None
-            future.set_result((False, "Mode ACK missing or rejected"))
+            future.set_result((False, "Device command unconfirmed"))
             raise
         with self.lock:
             self.mode = mode
@@ -101,7 +113,7 @@ class GatewayState:
                                and self.art == media.art[0])
             return {
                 "connected": self.connected, "error": self.error,
-                "cat": self.cat, "displayRevision": self.revision,
+                "canSetCat": self.can_set_cat, "cat": self.cat, "displayRevision": self.revision,
                 "mode": self.mode, "generation": self.generation, "window": self.window,
                 "metadataAck": art_matches and self.acked_duration == media.duration,
                 "artwork": self.art_state if art_matches else "pending",
@@ -201,7 +213,7 @@ def serial_worker(args, latest, stop, state, make_link=GatewayLink):
                 if not link.features & FEATURE_VIEW:
                     raise ProtocolError("Gateway requires V0.6.5 or newer")
                 initial = session.display() if link.features & FEATURE_STATE else None
-                state.link_status(True, window=link.window)
+                state.link_status(True, window=link.window, can_set_cat=bool(initial and link.features & FEATURE_CAT))
                 if initial is not None:
                     state.observe_display(initial)
                 print("MeowPod connected.", flush=True)
@@ -272,6 +284,16 @@ def message(raw):
     return data
 
 
+def display_command(data):
+    if type(data.get("id")) is not int or not 1 <= data["id"] <= 2**31-1:
+        raise ValueError("Invalid request ID")
+    if set(data) == {"type", "id", "mode"} and data["type"] == "set_view" and data["mode"] in ("cats", "music"):
+        return data["mode"]
+    if set(data) == {"type", "id", "cat"} and data["type"] == "set_cat" and data["cat"] in CATS:
+        return data["cat"]
+    raise ValueError("Unsupported display command")
+
+
 class Gateway:
     def __init__(self, latest, state, token):
         self.latest, self.state, self.token = latest, state, token
@@ -320,18 +342,15 @@ class Gateway:
         while True:
             try:
                 data = message(await ws.recv())
-                if (set(data) != {"type", "id", "mode"} or data["type"] != "set_view"
-                        or type(data["id"]) is not int or not 1 <= data["id"] <= 2**31-1
-                        or data["mode"] not in ("cats", "music")):
-                    raise ValueError("Unsupported command")
+                selection = display_command(data)
             except ValueError:
                 await ws.close(1008, "Unsupported command")
                 return
-            future = self.state.submit(data["mode"])
+            future = self.state.submit(selection)
             try:
                 ok, detail = await asyncio.wait_for(asyncio.wrap_future(future), 30)
             except TimeoutError:
-                ok, detail = False, "Mode ACK not received; actual view unknown"
+                ok, detail = False, "Device command timed out"
             await ws.send(json.dumps({"type": "result", "id": data["id"], "ok": ok, "detail": detail}))
 
 

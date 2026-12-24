@@ -20,6 +20,7 @@ export type DeviceState = {
   scenario: Scenario;
 };
 export type Preferences = {
+  favoriteCat?: CatId;
   theme: ThemeChoice;
   autoReconnect: boolean;
   reduceMotion: boolean;

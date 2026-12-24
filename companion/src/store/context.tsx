@@ -33,7 +33,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let alive = true;
     AsyncStorage.getItem(STORAGE_KEY).then(raw => {
-      if (alive && raw) setPrefs(parsePreferences(JSON.parse(raw)));
+      if (alive && raw) {
+        const saved = parsePreferences(JSON.parse(raw));
+        setPrefs(saved);
+        const favorite = saved.favoriteCat;
+        if (favorite) setDevice(s => s.demo ? s : chooseCat(s, favorite));
+      }
     }).catch(() => { if (alive) setPersistenceError(true); }).finally(() => { if (alive) setReady(true); });
     return () => { alive = false; };
   }, []);
@@ -64,7 +69,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     device, gateway, preferences: prefs, colors: dark ? themes.dark : themes.light, dark,
     motion: !prefs.reduceMotion && !osReduceMotion, ready, persistenceError,
     updatePreferences: patch => setPrefs(p => ({ ...p, ...patch })),
-    enterDemo: () => { gateway.disconnect(); setDevice(startDemo()); }, leaveDemo: () => setDevice(stopDemo()),
+    enterDemo: () => { gateway.disconnect(); setDevice(startDemo()); }, leaveDemo: () => setDevice(prefs.favoriteCat ? chooseCat(stopDemo(), prefs.favoriteCat) : stopDemo()),
     selectMode: mode => { if (device.demo) setDevice(s => chooseMode(s, mode)); else gateway.selectMode(mode); },
     selectCat: cat => setDevice(s => chooseCat(s, cat)),
     setScenario: scenario => setDevice(s => chooseScenario(s, scenario)),

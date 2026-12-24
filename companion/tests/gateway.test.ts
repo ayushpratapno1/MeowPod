@@ -52,3 +52,9 @@ test('device cat is optional, validated and cleared on disconnect',()=>{
   assert.equal(parseSnapshot({...packet,device:{...device,cat:'other'}},null),null);
   assert.equal(parseSnapshot({...packet,device:{...device,connected:false}},null)?.device.cat,null);
 });
+
+test('favorite cat is validated separately from the current device selection', async()=>{
+  const {parsePreferences} = await import('../src/services/demo.ts');
+  assert.equal(parsePreferences({favoriteCat:'banana'}).favoriteCat,'banana');
+  assert.equal(parsePreferences({favoriteCat:'other'}).favoriteCat,undefined);
+});

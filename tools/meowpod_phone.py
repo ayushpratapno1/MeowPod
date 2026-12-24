@@ -19,7 +19,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from PIL import Image
 from websockets.asyncio.server import serve
 
-from meowpod_gateway import Gateway, GatewayState, message, serial_worker
+from meowpod_gateway import Gateway, GatewayState, display_command, message, serial_worker
 from meowpod_serial import MAX_DURATION
 from meowpod_windows import FALLBACK_ART, Latest, Media, ThumbnailCache, service_for
 
@@ -123,10 +123,9 @@ class PhoneGateway(Gateway):
                         media = await asyncio.to_thread(decode_media, data["media"], cache)
                         self.latest.publish(media)
                     self.revision = data["revision"]
-                elif (set(data) == {"type", "mode", "id"} and data["type"] == "set_view"
-                      and data["mode"] in ("cats", "music") and type(data["id"]) is int
-                      and 1 <= data["id"] <= 2**31-1 and (command is None or command.done())):
-                    command = asyncio.create_task(self.mode_result(ws, data))
+                elif command is None or command.done():
+                    selection = display_command(data)
+                    command = asyncio.create_task(self.command_result(ws, data["id"], selection))
                 else:
                     raise ValueError("Unknown command")
         except (ValueError, OSError, Image.DecompressionBombError, RecursionError):
@@ -137,12 +136,12 @@ class PhoneGateway(Gateway):
                 await asyncio.gather(command, return_exceptions=True)
             self.freeze()
 
-    async def mode_result(self, ws, data):
+    async def command_result(self, ws, request_id, selection):
         try:
-            ok, _ = await asyncio.wait_for(asyncio.wrap_future(self.state.submit(data["mode"])), 30)
+            ok, _ = await asyncio.wait_for(asyncio.wrap_future(self.state.submit(selection)), 30)
         except TimeoutError:
             ok = False
-        await ws.send(json.dumps({"type": "result", "id": data["id"], "ok": ok}))
+        await ws.send(json.dumps({"type": "result", "id": request_id, "ok": ok}))
 
 
 async def run(args):

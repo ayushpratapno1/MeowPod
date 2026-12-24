@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { GATEWAY_URL, parseSnapshot, type GatewayPhase, type GatewaySnapshot } from './gateway';
-import type { ViewMode } from '../types/model';
+import type { CatId, ViewMode } from '../types/model';
 
 export function useWebGateway(autoReconnect: boolean) {
   // The code lives only in memory. Never persist or send it to a non-loopback URL.
@@ -9,7 +9,7 @@ export function useWebGateway(autoReconnect: boolean) {
   const [phase, setPhase] = useState<GatewayPhase>('disconnected');
   const [snapshot, setSnapshot] = useState<GatewaySnapshot | null>(null);
   const [error, setError] = useState('');
-  const [pending, setPending] = useState<ViewMode | null>(null);
+  const [pending, setPending] = useState<ViewMode | CatId | null>(null);
   const [result, setResult] = useState('');
   const socket = useRef<WebSocket | null>(null);
   const request = useRef<{id:number; timer:ReturnType<typeof setTimeout>} | null>(null);
@@ -63,7 +63,7 @@ export function useWebGateway(autoReconnect: boolean) {
           latest = parsed; setSnapshot(parsed); arm();
         } else if (value.type === 'result' && request.current?.id === value.id &&
                    typeof value.ok === 'boolean' && typeof value.detail === 'string') {
-          clearPending(); setResult(value.ok ? 'Mode acknowledged by MeowLink.' : value.detail.slice(0,240));
+          clearPending(); setResult(value.detail.slice(0,240));
         }
       };
       ws.onerror = () => { if (valid()) setError('Gateway unavailable. Check the Python terminal.'); };
@@ -105,16 +105,18 @@ export function useWebGateway(autoReconnect: boolean) {
     setToken(''); setPhase('disconnected'); setSnapshot(null); setError(''); setResult(''); clearPending();
     const ws = socket.current; socket.current = null; ws?.close();
   };
-  const selectMode = (mode: ViewMode) => {
+  const send = (mode: ViewMode | CatId) => {
+    const cat = mode !== 'music' && mode !== 'cats';
+    if (cat && !snapshot?.device.canSetCat) return;
     if (!snapshot?.device.connected || socket.current?.readyState !== WebSocket.OPEN || request.current) return;
     const id = nextId.current = nextId.current % 0x7fffffff + 1;
     setPending(mode); setResult('');
     request.current = {id,timer:setTimeout(() => {
-      clearPending(); setResult('Mode ACK timed out. Actual display mode is unknown.');
+      clearPending(); setResult('Device command timed out. Check the connection.');
       socket.current?.close();
     },32000)};
-    try { socket.current.send(JSON.stringify({type:'set_view',id,mode})); }
-    catch { clearPending(); setResult('Could not send mode command.'); }
+    try { socket.current.send(JSON.stringify(cat ? {type:'set_cat',id,cat:mode} : {type:'set_view',id,mode})); }
+    catch { clearPending(); setResult('Could not send device command.'); }
   };
-  return {phase,snapshot,error,pending,result,connect,disconnect,selectMode,supported:Platform.OS==='web'};
+  return {phase,snapshot,error,pending,result,connect,disconnect,selectMode:(mode:ViewMode)=>send(mode),applyCat:(cat:CatId)=>send(cat),supported:Platform.OS==='web'};
 }
