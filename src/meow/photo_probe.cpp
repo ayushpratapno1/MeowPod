@@ -2,13 +2,13 @@
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include "display.h"
-#include "photo_probe.h"
+#include "photo_store.h"
 
 namespace meow {
 void printPhotoProbe() {
     using namespace photo_probe;
     static_assert(W == RowPixels && H == RowCount, "Check display geometry");
-    static Buffers buffers;
+    auto& buffers = photo.frames;
     // Touch both buffers and consume their contents to measure real linked BSS.
     for (size_t i = 0; i < Pixels; ++i) {
         buffers.current[i] = uint16_t(i);
@@ -27,6 +27,7 @@ void printPhotoProbe() {
         sum += stripe[0];
     }
     const uint32_t scaleUs = micros() - drawStart;
+    memset(&buffers,0,sizeof(buffers));
     Serial.printf("[photo_probe] bytes=%u heap=%u min=%u largest=%u stack_min=%u crc_us=%u scale_us=%u crc=%08x sum=%u\r\n",
         unsigned(sizeof(buffers)), unsigned(ESP.getFreeHeap()), unsigned(ESP.getMinFreeHeap()),
         unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)),

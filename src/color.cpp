@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "meow/state.h"
+#include "meow/photo_store.h"
 #include "meow/protocol_handler.h"
 #include "meow/hardware.h"
 #include "meow/display.h"
@@ -10,8 +11,25 @@
 
 namespace meow {
 namespace {
+size_t photoRow=0;
+void drawPhotoStripe(){
+ using namespace photo_probe;
+ static_assert(W==RowPixels && H==RowCount && H%StripeRows==0,"Photo stripe geometry");
+ if(photo.drawn||!photo.active)return;
+ expand(photo.front(),photoRow,stripe);
+ tft.startWrite();
+ tft.setAddrWindow(0,photoRow,W,StripeRows);
+ tft.writePixels(stripe,W*StripeRows,true,false);
+ tft.endWrite();
+ photoRow+=StripeRows;
+ if(photoRow==H){
+  photo.drawn=true;
+  Serial.printf("MP EVENT IMAGE_DISPLAYED %lu\r\n",(unsigned long)photo.active);
+ }
+}
 void render(){
  if(app.mode==Boot){background(rgb(22,21,35));center(108,"MeowPod",WHITE,4);center(160,"Tiny cat energy",MUTED,1);}
+ else if(app.mode==Photo){photoRow=0;photo.drawn=false;}
  else if(app.mode==Idle)idle();else music();
  ui.full=false;ui.cover=false;
 }
@@ -35,7 +53,10 @@ void handleButtons(uint32_t now){
  const auto buttons=pollButtons(now);
  if(buttons.next||buttons.mode){
   app.automatic=false;
-  if(buttons.mode)change(isMusic(app.mode)?Idle:Music);
+  if(buttons.mode){
+   photo.abort();
+   change(app.mode==Photo?Idle:(isMusic(app.mode)?(photo.active?Photo:Idle):Music));
+  }
   else if(app.mode==Idle){selectCat(app,ui,(app.cat+1)%3);}
  }
 }
@@ -71,6 +92,7 @@ void loop(){
  if(ui.full){render();app.lastDraw=now;}
  else if(isMusic(app.mode))tickMusic(now);
  else if(app.mode==Idle)spriteTick(millis());
+ if(app.mode==Photo)drawPhotoStripe();
  printPerf(millis());
  delay(2);
 }

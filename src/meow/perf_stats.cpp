@@ -7,7 +7,7 @@ namespace meow {
 PerfStats perf;
 void printPerf(uint32_t now){
  if(now-perf.lastStats>=5000){
-  const char* label=app.mode==Idle?"idle":app.mode==Music?(playbackRunning(app,host)?"playing":"paused"):"boot";
+  const char* label=app.mode==Photo?"image":app.mode==Idle?"idle":app.mode==Music?(playbackRunning(app,host)?"playing":"paused"):"boot";
   Serial.printf("[perf] mode=%s heap=%u min=%u largest=%u idle_ms=%u cat_frames=%u idle_fps_x10=%u max_cat_us=%u avg_draw_us=%u avg_spi_us=%u avg_cat_bytes=%u\r\n",
    label,(unsigned)ESP.getFreeHeap(),(unsigned)ESP.getMinFreeHeap(),
    (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT),

@@ -114,7 +114,9 @@ class GatewayState:
             return {
                 "connected": self.connected, "error": self.error,
                 "canSetCat": self.can_set_cat, "cat": self.cat, "displayRevision": self.revision,
-                "mode": self.mode, "generation": self.generation, "window": self.window,
+                # Phase 3 clients only accept cats/music/null. Do not mislabel a photo.
+                "imageVisible": self.mode == "image",
+                "mode": None if self.mode == "image" else self.mode, "generation": self.generation, "window": self.window,
                 "metadataAck": art_matches and self.acked_duration == media.duration,
                 "artwork": self.art_state if art_matches else "pending",
                 "displayed": art_matches and self.displayed == (self.track, self.art),

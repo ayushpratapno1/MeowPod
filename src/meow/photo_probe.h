@@ -3,13 +3,13 @@
 #include <stddef.h>
 #include "MeowLink.h"
 
-// Phase 1 only. Never linked into ordinary firmware builds.
+// Shared geometry for the boot benchmark and live photo renderer.
 namespace photo_probe {
 constexpr size_t Width = 120, Height = 140, Pixels = Width * Height;
 constexpr size_t RowPixels = 2 * Width;
 constexpr size_t RowCount = 2 * Height;
 constexpr size_t StripeRows = 8;
-constexpr size_t Chunk = MeowLink::MAX_PAYLOAD - 8; // proposed id and offset
+constexpr size_t Chunk = MeowLink::MAX_PAYLOAD - 8; // transfer id and offset
 static_assert(Chunk == 512, "Recheck wire budget when framing changes");
 
 struct Buffers {

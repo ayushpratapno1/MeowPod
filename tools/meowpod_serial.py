@@ -1,5 +1,6 @@
 """MeowPod V0.7 serial test client for MeowLink V1. No streaming-service credentials required."""
 import argparse
+import secrets
 import io
 import shlex
 import struct
@@ -25,6 +26,7 @@ class Cmd(IntEnum):
     HELLO=1; TRACK=2; STATE=3; ART_BEGIN=4; ART_CHUNK=5; ART_END=6
     IDLE=7; DEMO=8; PING=9; ART_ABORT=10; ART_PACKED=11; ART_RICE=12
     CAPABILITIES=13; ART_STATUS=14; LINK_STATS=15; SET_VIEW=16; GET_STATE=17; SET_CAT=18
+    PHOTO_BEGIN=19; PHOTO_DATA=20; PHOTO_END=21; PHOTO_STATUS=22; PHOTO_ABORT=23; PHOTO_CLEAR=24
 
 def frame(cmd, seq, payload=b""):
     if len(payload)>520:
@@ -142,15 +144,17 @@ FEATURE_DISPLAYED=16
 FEATURE_VIEW=32
 FEATURE_STATE=64
 FEATURE_CAT=128
+FEATURE_PHOTO=256
 CATS=("scuba","banana","happy")
 
 def parse_display(report, prefix="STATE"):
     fields=report.split()
     if (len(fields)!=5 or fields[0]!=prefix or not fields[1].isascii()
             or not fields[1].isdigit() or len(fields[1])>10 or int(fields[1])>0xffffffff
-            or fields[2] not in ("0","1") or fields[3] not in ("0","1","2") or fields[4]!="0"):
+            or fields[2] not in ("0","1","2") or fields[3] not in ("0","1","2")
+            or fields[4] not in ("0","1") or (fields[2]=="2" and fields[4]!="1")):
         raise ProtocolError("Invalid device display report")
-    return int(fields[1]), ("cats","music")[int(fields[2])], CATS[int(fields[3])]
+    return int(fields[1]), ("cats","music","image")[int(fields[2])], CATS[int(fields[3])]
 
 
 def parse_capabilities(reply):
@@ -357,6 +361,66 @@ class Link:
                                 f"confirmed_windows={confirmed} end_window={self.window}")
             return True
 
+MAX_PHOTO_CHUNK = 512
+
+def upload_photo(link, raw, progress=None, cancelled=None):
+    from meowpod_photo import BYTES
+    chunk_size = MAX_PHOTO_CHUNK
+    if len(raw) != BYTES:
+        raise ValueError("Expected 120x140 RGB565")
+    if not link.features & FEATURE_PHOTO:
+        raise ProtocolError("Photo transfer requires Phase 4 firmware")
+    ident = secrets.randbelow(0xffffffff) + 1
+    key = struct.pack("<I", ident)
+
+    def status():
+        fields = link.request(Cmd.PHOTO_STATUS, timeout=6).split()
+        if len(fields) != 5 or fields[0] != "PHOTO" or fields[4] not in ("0", "1"):
+            raise ProtocolError("Invalid photo status")
+        return tuple(map(int, fields[1:]))
+
+    with link.lock:
+        try:
+            link.request(Cmd.PHOTO_BEGIN, struct.pack("<III", ident, BYTES, zlib.crc32(raw)))
+            for offset in range(0, BYTES, chunk_size):
+                if cancelled and cancelled():
+                    raise InterruptedError("Photo cancelled")
+                chunk = raw[offset:offset + chunk_size]
+                payload = struct.pack("<II", ident, offset) + chunk
+                try:
+                    link.request(Cmd.PHOTO_DATA, payload, timeout=5)
+                except TimeoutError:
+                    _, pending, received, _ = status()
+                    if pending != ident or received not in (offset, offset + len(chunk)):
+                        raise ProtocolError("Photo offset lost")
+                    if received == offset:
+                        link.request(Cmd.PHOTO_DATA, payload, timeout=5)
+                if progress:
+                    progress(offset + len(chunk), BYTES)
+            if cancelled and cancelled():
+                raise InterruptedError("Photo cancelled")
+            try:
+                if link.request(Cmd.PHOTO_END, key, timeout=5) != "PHOTO_READY":
+                    raise ProtocolError("Photo verification failed")
+            except TimeoutError:
+                if status()[0] != ident:
+                    raise
+        except (Exception, KeyboardInterrupt):
+            try:
+                link.request(Cmd.PHOTO_ABORT, key, timeout=3)
+            except (OSError, ProtocolError):
+                pass
+            raise
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            time.sleep(.2)
+            active, _, _, drawn = status()
+            if active != ident:
+                raise ProtocolError("Photo replaced or cleared")
+            if drawn:
+                return ident
+        raise TimeoutError("Photo verified but display unconfirmed. Check photo-status.")
+
 class Session:
     def __init__(self,link):
         self.link=link;self.ident=0;self.duration=0;self.position=0;self.playing=False
@@ -459,6 +523,10 @@ HELP="""Commands at the meowpod> prompt
   load "Song title" "Artist name" duration_seconds spotify|youtube|apple|other ["C:/path/cover.jpg"]
   sample             load generated test cover and metadata
   noart              load a track with a fallback cover
+  photo "C:/path/picture.jpg" [fit|fill]  upload one temporary image (Ctrl+C cancels)
+  image              return to the verified image
+  photo-status       active ID, pending ID, byte offset, display complete
+  photo-clear        erase the temporary image
   display            query revision, screen and selected cat
   cat NAME           select scuba, banana or happy without switching screens
   music / cats       select display mode without changing playback
@@ -512,6 +580,25 @@ def main():
                     with link.lock:
                         pos=session.current()
                         print(f"Host: {'playing' if session.playing else 'paused'} at {pos//60000}:{pos//1000%60:02d}; track={session.ident}; connected={session.claimed}")
+                elif cmd in ("photo","image","photo-status","photo-clear"):
+                    if not session.claimed:session.hello()
+                    if not link.features & FEATURE_PHOTO:raise ProtocolError("Update color firmware for photos")
+                    if cmd=="photo":
+                        from meowpod_photo import prepare_photo
+                        if len(parts) not in (2,3):raise ValueError('photo "C:/path/photo.jpg" [fit|fill]')
+                        raw=prepare_photo(parts[1],parts[2] if len(parts)==3 else "fit")
+                        started=time.monotonic()
+                        try:
+                            ident=upload_photo(link,raw,lambda n,total:print(f"\rPhoto transfer {100*n//total}%",end="",flush=True))
+                            print(f"\nPhoto displayed: {ident} ({time.monotonic()-started:.1f}s)")
+                        except KeyboardInterrupt:
+                            print("\nInterrupted. Use photo-status to check the device.")
+                        finally:
+                            del raw
+                    elif len(parts)!=1:raise ValueError("Unexpected arguments")
+                    elif cmd=="image":link.request(Cmd.SET_VIEW,bytes([2]))
+                    elif cmd=="photo-status":print(link.request(Cmd.PHOTO_STATUS))
+                    else:link.request(Cmd.PHOTO_CLEAR)
                 elif cmd=="display":print(session.display())
                 elif cmd=="cat" and len(parts)==2:session.cat(parts[1].lower())
                 elif cmd=="music":session.view(True)

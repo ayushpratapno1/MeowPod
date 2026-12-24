@@ -1,19 +1,21 @@
 #include "protocol_handler.h"
 #include "serial_transport.h"
 #include "state.h"
+#include "photo_store.h"
 #include "hardware.h"
 #include "display.h"
 #include "MeowCodec.h"
 #include "MeowArtRice.h"
 
 namespace meow {
+PhotoStore photo;
 namespace {uint32_t rejected=0,offsetErrors=0,hostTimeouts=0;}
 namespace {
  DisplayRevision displayState;
  bool subscribed=false;
  void describe(char* out,size_t size,const char* name){
-  snprintf(out,size,"%s %lu %u %u 0",name,static_cast<unsigned long>(displayState.revision),
-           unsigned(displayState.view),unsigned(displayState.cat));
+  snprintf(out,size,"%s %lu %u %u %u",name,static_cast<unsigned long>(displayState.revision),
+           unsigned(displayState.view),unsigned(displayState.cat),unsigned(displayState.available));
  }
 }
 void notifyDisplayChange(){
@@ -28,21 +30,21 @@ void handlePacket(const MeowLink::Packet& p){
  auto err=[&](const char* why){rejected++;if(strcmp(why,"ART_OFFSET")==0)offsetErrors++;sendAck(p.seq,false,why);};
  if(p.type==Hello){
   if(n){err("LENGTH");return;}
-  subscribed=false;displayState=DisplayRevision{};
+  photo.abort();subscribed=false;displayState=DisplayRevision{};
   app.automatic=false;app.demoMode=false;app.demoPlaying=false;host.active=true;beginSerialViewSession(host);clearTrack();if(app.mode==Boot)change(Idle);
   ok(helloCapability());
   return;
  }
  if(p.type==Demo){
   if(n){err("LENGTH");return;}
-  host.active=false;clearTrack();app.automatic=true;app.demoMode=true;app.demoPlaying=false;app.step=0;app.service=0;app.pos=84000;change(Boot);app.entered=millis();ui.full=true;ok();return;
+  photo.abort();host.active=false;clearTrack();app.automatic=true;app.demoMode=true;app.demoPlaying=false;app.step=0;app.service=0;app.pos=84000;change(Boot);app.entered=millis();ui.full=true;ok();return;
  }
  if(!host.active){err("HELLO_REQUIRED");return;}
  switch(p.type){
  case Capabilities:{
   if(n){err("LENGTH");return;}
   char caps[96];
-  snprintf(caps,sizeof(caps),"CAPS 1 %u %u %lu 160 160",unsigned(MAX_PAYLOAD),unsigned(maxArtworkWindow()),static_cast<unsigned long>(FeaturePacked|FeatureRice|FeatureResume|FeatureStats|FeatureDisplayed|FeatureView|FeatureState|FeatureCat));
+  snprintf(caps,sizeof(caps),"CAPS 1 %u %u %lu 160 160",unsigned(MAX_PAYLOAD),unsigned(maxArtworkWindow()),static_cast<unsigned long>(FeaturePacked|FeatureRice|FeatureResume|FeatureStats|FeatureDisplayed|FeatureView|FeatureState|FeatureCat|FeaturePhoto));
   ok(caps);return;
  }
  case LinkStats:{
@@ -67,9 +69,48 @@ void handlePacket(const MeowLink::Packet& p){
   if(n!=1||!selectCat(app,ui,d[0])){err("CAT_FIELDS");return;}
   ok();return;
  }
- case SetView:{if(n==1&&d[0]==2){err("IMAGE_UNAVAILABLE");return;}if(n!=1||d[0]>1){err("VIEW_FIELDS");return;}app.automatic=false;change(d[0]?Music:Idle);ok();return;}
+ case PhotoBegin:{
+  // Fixed 120x140 little-endian RGB565. No other geometry is accepted.
+  if(n!=12||artCache.receivingId||!photo.begin(u32(d),u32(d+4),u32(d+8),millis())){
+   err("PHOTO_BEGIN");return;
+  }
+  ok();return;
+ }
+ case PhotoData:{
+  if(n<=8||!photo.append(u32(d),u32(d+4),d+8,n-8,millis())){err("PHOTO_OFFSET");return;}
+  ok();return;
+ }
+ case PhotoEnd:{
+  if(n!=4||!photo.finish(u32(d))){err("PHOTO_CRC_OR_SIZE");return;}
+  app.hasPhoto=true;change(Photo);ui.full=true;
+  ok("PHOTO_READY");return;
+ }
+ case PhotoStatus:{
+  if(n){err("LENGTH");return;}
+  char report[80];
+  snprintf(report,sizeof(report),"PHOTO %lu %lu %lu %u",(unsigned long)photo.active,
+           (unsigned long)photo.pending,(unsigned long)photo.offset,
+           unsigned(app.mode==Photo&&!ui.full&&photo.drawn));
+  ok(report);return;
+ }
+ case PhotoAbort:{
+  if(n!=4||!photo.pending||u32(d)!=photo.pending){err("PHOTO_ID");return;}
+  photo.abort();ok();return;
+ }
+ case PhotoClear:{
+  if(n){err("LENGTH");return;}
+  photo.clear();app.hasPhoto=false;
+  if(app.mode==Photo)change(meow::Idle);
+  ok();return;
+ }
+ case SetView:{
+  if(n!=1||d[0]>2){err("VIEW_FIELDS");return;}
+  if(d[0]==2&&!photo.active){err("IMAGE_UNAVAILABLE");return;}
+  photo.abort();app.automatic=false;
+  change(d[0]==2?Photo:(d[0]?Music:meow::Idle));ok();return;
+ }
  case Ping:if(n){err("LENGTH");return;}ok();return;
- case MeowLink::Idle:if(n){err("LENGTH");return;}toIdle();ok();return;
+ case MeowLink::Idle:if(n){err("LENGTH");return;}if(app.mode==Photo)clearTrack();else toIdle();ok();return;
  case Track:{
   if(n<22){err("LENGTH");return;}
   uint32_t id=u32(d),art=u32(d+4),dur=u32(d+8),position=u32(d+12);
@@ -91,6 +132,7 @@ void handlePacket(const MeowLink::Packet& p){
   ok();return;
  }
  case ArtBegin:{
+  if(photo.pending){err("PHOTO_BUSY");return;}
   if(n!=4||!host.hasTrack||!host.wantedArt||u32(d)!=host.wantedArt){err("ART_ID");return;}
   if(artCache.cachedId==host.wantedArt&&!artCache.receivingId){ok("CACHED");return;}
   artCache.cachedId=0;artCache.receivingId=host.wantedArt;artCache.received=0;artCache.crc=0xffffffffu;ok();return;
@@ -125,7 +167,8 @@ void handlePacket(const MeowLink::Packet& p){
  }
 }
 void checkHostTimeout(){
- if(host.active&&millis()-host.lastSeen>HOST_TIMEOUT){hostTimeouts++;host.active=false;app.automatic=false;clearTrack();sendEvent("TIMEOUT");}
+ if(photo.pending&&millis()-photo.lastChunk>HOST_TIMEOUT)photo.abort();
+ if(host.active&&millis()-host.lastSeen>HOST_TIMEOUT){hostTimeouts++;photo.abort();host.active=false;app.automatic=false;clearTrack();sendEvent("TIMEOUT");}
 }
 
 } // namespace meow

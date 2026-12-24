@@ -8,9 +8,10 @@ constexpr uint16_t rgb(uint8_t r,uint8_t g,uint8_t b){return ((r&248)<<8)|((g&25
 constexpr uint16_t WHITE=0xffff,BLACK=0,MUTED=rgb(170,180,190);
 constexpr uint32_t DEMO_DURATION=200000,MAX_DURATION=24u*60*60*1000,HOST_TIMEOUT=15000;
 constexpr size_t ART_SIZE=160*160*2;
-enum Mode {Boot,Idle,Music};
+enum Mode {Boot,Idle,Music,Photo};
 struct AppState {
  Mode mode=Boot;
+ bool hasPhoto=false;
  uint8_t cat=0,service=0,step=0;
  bool automatic=false,demoMode=false,demoPlaying=false;
  uint32_t entered=0,lastDraw=0,lastClock=0,pos=84000;
@@ -28,13 +29,15 @@ struct ArtCache {
  uint32_t cachedId=0,receivingId=0,received=0,crc=0; // Keep the entire large cache zero-initialized in BSS.
 };
 struct UiFlags {bool full=true,progress=false,cover=false;};
-// Revisions are scoped to a HELLO session. Mode 2 is reserved for photos.
+// Revisions are scoped to a HELLO session. View 2 is the temporary photo.
 struct DisplayRevision {
  uint32_t revision=0;
  uint8_t view=255,cat=255;
+ bool available=false;
  bool observe(const AppState& a){
-  const uint8_t next=a.mode==Music?1:0;
-  if(view==next&&cat==a.cat)return false;
+  const uint8_t next=a.mode==Photo?2:(a.mode==Music?1:0);
+  if(view==next&&cat==a.cat&&available==a.hasPhoto)return false;
+  available=a.hasPhoto;
   view=next;cat=a.cat;++revision;return true;
  }
 };
