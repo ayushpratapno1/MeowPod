@@ -152,20 +152,3 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
-
-  tag-v081:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Prepare MeowPod v0.8.1 Android Companion and remove tracked Gradle caches'
-    needs: [firmware, python, native, windows, companion]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Create annotated v0.8.1 tag once on the tested main commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          repo="repos/$GITHUB_REPOSITORY"
-          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          tag=$(gh api "$repo/git/tags" -f tag=v0.8.1 -f message="MeowPod v0.8.1 — Android Companion" -f object="$GITHUB_SHA" -f type=commit --jq .sha)
-          gh api "$repo/git/refs" -f ref=refs/tags/v0.8.1 -f sha="$tag"
