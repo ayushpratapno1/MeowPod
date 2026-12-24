@@ -4,6 +4,18 @@
 
 The Android listener observes active media sessions after the user grants notification access. The phone UI can work independently. With explicit pairing, the app sends playback data and scaled artwork over pinned TLS to the laptop relay on TCP 8766. The relay converts artwork to MeowLink packets and shares the same serial endpoint as the Windows tools. Run one client at a time. [Pairing and privacy](../companion/ANDROID.md).
 
+## Personalization through Phase 5
+
+The Android picker produces Fit and Fill previews locally. On upload, the phone sends the chosen 120 × 140 RGB565 frame (33,600 bytes) over the paired connection. The serial worker transfers it separately from album art and checks the active photo ID and display completion. The firmware scales it to 240 × 280. Only one verified photo is selectable. A staging buffer protects it during replacement. See the [wire format](v0.8.2-photo-transfer.md#wire-format).
+
+## Planned changes
+
+Phase 6 changes how Android composes the frame before transmission. The photo dimensions and serial commands stay the same.
+
+Phase 7 will encode the current relay address, certificate fingerprint and session token in a versioned QR payload. Validate the format and private address locally, then use the same pinned TLS and authentication checks as manual pairing. Reject arbitrary links and stale credentials. Keep the QR and token out of telemetry and stored images. Relay restarts generate fresh pairing data.
+
+Report app, firmware, relay and protocol versions independently. A capability flag or protocol version cannot establish the firmware release. The [Android signing identity](../companion/ANDROID.md#android-update-plan) must remain separate from the temporary laptop TLS identity.
+
 ## V0.7 serial baseline
 
 [Run the Windows bridge](../README.md#windows-bridge) · [Manual serial tests](../README.md#serial-tester) · [Firmware targets](../README.md#platformio) · [Development roadmap](../ROADMAP.md)
@@ -39,6 +51,6 @@ The firmware reuses a 3,840-byte stripe, 2,560-byte scratch buffer and one 51,20
 
 `tools/asset_codec.py` handles lossless blocks and generated headers. `tools/art_rice.py` predicts RGB565 channels and sizes Rice blocks to fit the packet limit. Firmware advertises up to four packets in flight in Wokwi and one on the hardware build. The host validates a reported prefix before resuming a transfer. [Recovery details](v0.6.4-reliability.md).
 
-## Scope
+## V0.7 scope
 
 V0.7 uses serial over RFC2217 or a local port. The Windows integration runs on the PC. It requires no streaming-service credentials. Physical timing, BLE, Android, full Unicode rendering and standalone photo storage remain outside the validated release. See the [planned companion-first architecture and milestone sequence](../ROADMAP.md#active-roadmap) for future work. [Wiring and build differences](hardware.md) · [Regression results](testing.md).

@@ -2,7 +2,7 @@
 
 [V0.8.1 stable](CHANGELOG.md) · [Getting started and commands](README.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**Current status** — V0.8.1 supports the [Android companion](companion/ANDROID.md) and the existing [Windows and web workflow](companion/README.md). See [validation results](docs/testing.md#android-companion).
+**Current status** — V0.8.1 is the latest stable release. The maintainer tested V0.8.2 Phase 5 on Android with Wokwi and reported no issues. [Test record](docs/testing.md#phase-5-validation) · [Remaining work](#active-roadmap). Phases 6 and 7 are plans only.
 
 ## Product direction and scope
 
@@ -29,6 +29,8 @@ MeowPod is a small, portable, read-only music companion and animated cat keychai
 | V0.6.4 | Link reliability | Capability negotiation, counters, resumable art and packet-loss testing. |
 | V0.6.5 | Read-only UI and customization | Larger art/selected cats, retained times, played-only wave, independent views and simplified GIF conversion. |
 | **V0.7** | **Windows companion and stabilization** | Live OS media sessions, themes, metadata/artwork, pause/resume/seek synchronization, rapid skip cancellation, reconnection and optimized transfers/rendering. Stable release tagged. |
+| **V0.8** | Cross-platform companion foundation, web preview and Wokwi gateway | Stable |
+| V0.8.1 | Native Android media access and APK validation | Stable |
 
 See [CHANGELOG.md](CHANGELOG.md) and [historical engineering records](docs/README.md#historical-engineering-records) for details rather than duplicating all past implementation notes.
 
@@ -40,34 +42,13 @@ See [CHANGELOG.md](CHANGELOG.md) and [historical engineering records](docs/READM
 - Wokwi timing, simulated ILI9341 display and compiled hardware targets do **not** establish real ST7789, BLE or battery performance.
 - A rare session that did not initially supply a cover was observed after V0.7. The host subsequently received artwork on a revisit and successfully uploaded it. No repeatable defect has been established; keep the stable code unchanged. If it recurs, collect monitor output and bridge/device logs to distinguish source metadata availability from a transfer or retry defect.
 
-## Previous plan and why it changed
-
-The earlier [V0.7-tagged architecture roadmap](https://github.com/ayushpratapno1/MeowPod/blob/v0.7/docs/architecture.md#development-sequence) placed Unicode at V0.7.1, still-image upload at V0.7.2, BLE at V0.8, Android at V0.8.1, the USB hardware prototype at V0.9, battery/enclosure at V0.9.1 and portable release at V1.0. Later planning also considered BLE before the Windows wireless adapter, Android and personalization.
-
-The agreed approach is now **companion app first, BLE later**. We can build and test most UI, application state, media synchronization and protocol behavior using a desktop browser and the working serial simulator. This avoids making hardware availability or BLE a prerequisite for app development. Wokwi does not emulate the ESP32 Bluetooth link; browser testing is not a claim of native Android media access or BLE support.
-
-Unicode and static image upload have not been dropped. They are tracked below, with version targets revised to match the companion-first sequence. Historical releases remain unchanged.
-
-## Active roadmap
-
-| Target | Achievement | Status |
-| --- | --- | --- |
-| **V0.8** | Cross-platform companion foundation, web preview and Wokwi gateway | Stable |
-| V0.8.1 | Native Android media access and APK validation | Stable |
-| V0.8.2 | Still-image upload and display personalization | Phase 5 |
-| V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Planned; hardware required |
-| V0.9.1 | Portable power, controls and enclosure | Planned; physical validation required |
-| V1.0 | Complete portable MeowPod release | Planned |
-
-Milestones may be split into smaller beta or patch versions after testing. Do not rename or move the existing v0.7 tag.
-
 ### V0.8 — Companion app foundation (stable)
 
 **Goal:** Develop the Android-oriented companion in VS Code and iterate on it in the laptop browser while driving the actual MeowPod firmware running inside Wokwi. No BLE or hardware purchase needed for this phase.
 
-Proposed stack: React Native, Expo, TypeScript and React Native Web. Use a local Python WebSocket gateway to reuse the working Windows media source and MeowLink serial client. The app is a development web preview first; the production Android app will use native integrations in later milestones.
+The app uses React Native, Expo, TypeScript and React Native Web. A local Python WebSocket gateway reuses the Windows media source and MeowLink serial client. V0.8 shipped the web preview. V0.8.1 added native Android media access.
 
-Planned work:
+**Delivered work**
 
 - [x] Select hybrid premium/playful styling, dark/light themes and lavender accent.
 - [x] Review and approve the [four-screen UI and interaction specification](docs/companion-ui.md).
@@ -106,9 +87,30 @@ The existing bridge and manual serial tester remain standalone alternatives, not
 
 **Exit criteria:** APK installs, permission flows and real Android media-source behavior work, the app tolerates unavailable fields and lifecycle changes, native tests/manual checks pass, and the shared app does not regress on web. Physical wireless connection is still pending.
 
+## Previous plan and why it changed
+
+The earlier [V0.7-tagged architecture roadmap](https://github.com/ayushpratapno1/MeowPod/blob/v0.7/docs/architecture.md#development-sequence) placed Unicode at V0.7.1, still-image upload at V0.7.2, BLE at V0.8, Android at V0.8.1, the USB hardware prototype at V0.9, battery/enclosure at V0.9.1 and portable release at V1.0. Later planning also considered BLE before the Windows wireless adapter, Android and personalization.
+
+The agreed approach is now **companion app first, BLE later**. We can build and test most UI, application state, media synchronization and protocol behavior using a desktop browser and the working serial simulator. This avoids making hardware availability or BLE a prerequisite for app development. Wokwi does not emulate the ESP32 Bluetooth link; browser testing is not a claim of native Android media access or BLE support.
+
+The beta now supports temporary still images. Full Unicode remains an open decision.
+
+## Active roadmap
+
+| Target | Achievement | Status |
+| --- | --- | --- |
+| V0.8.2 | Photo framing, pairing and Android updates | Phase 5 tested · Phases 6 and 7 planned |
+| V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Planned; hardware required |
+| V0.9.1 | Portable power, controls and enclosure | Planned; physical validation required |
+| V1.0 | Complete portable MeowPod release | Planned |
+
+Milestones may be split into smaller beta or patch versions after testing. Do not rename or move the existing v0.7 tag.
+
 ### V0.8.2 — Personalization and display settings
 
-**Goal:** Select a photo in the app and display one still image on MeowPod, independently of the current track.
+**Goal** — Let the user frame one temporary photo, pair with the laptop easily and install future Android updates in place.
+
+#### Phases 1–5 · Implemented on beta
 
 - [x] Design Image mode, gallery picker, resize/crop preview, upload progress and cancellation.
 - [x] [Phase 1 design and static RAM/flash measurements](docs/v0.8.2-photo-budget.md). Trial 120 × 140 RGB565, scaled 2× with Fit or Fill. One RAM-only photo. Re-upload manually after restart.
@@ -118,9 +120,29 @@ The existing bridge and manual serial tester remain standalone alternatives, not
 - [x] [Phase 4 serial upload and stripe renderer](docs/v0.8.2-photo-transfer.md) implemented on color targets.
 - [x] Phase 4 Wokwi tests reported passed. Five Fit/Fill transfers took 27.0–43.2 seconds. Clearing correctly blocked Image selection.
 - [x] [Phase 5 Android gallery and paired photo upload](companion/ANDROID.md#temporary-photo).
-- [ ] Verify Android upload, replacement, cancellation, disconnect, button sync and reboot with Wokwi.
-- [ ] Add a small set of display settings when supported (e.g. cat selection; brightness only if the physical backlight supports it). No mobile GIF uploading or music playback buttons.
-- [ ] Measure heap, stack/flash impact, decoded image size, transfer time and responsiveness. Test mode changes, song changes, cancellation and disconnect during upload.
+- [x] The maintainer tested the Phase 5 Android feature with Wokwi and reported no issues. See [recorded coverage](docs/testing.md#phase-5-validation).
+
+#### Phase 6 · Touch photo framing
+
+Planned. Keep the preview fixed at the Pod’s 240 × 280 aspect ratio. The photo moves inside the frame.
+
+- [ ] Start with Fit or Fill. Pinch out or in to enlarge or shrink the image around the fingers. Drag with one finger to choose any portion, including off-center subjects.
+- [ ] Preserve proportions and the chosen framing until the user resets it, changes preset or chooses another photo. Keep Fit borders black. Allow the page to scroll outside the preview.
+- [ ] Generate the final 120 × 140 RGB565 frame from the oriented source using the selected crop. Upload only on confirmation. Preserve the existing one-photo RAM limit, progress, cancellation and display verification.
+- [ ] Compare the preview with Wokwi using portrait, landscape, rotated and transparent images. Check zoom limits, edge framing, reset and replacement. [Interaction details](docs/companion-ui.md#touch-framing).
+
+#### Phase 7 · Pairing and Android updates
+
+Planned. The existing private pairing string and disposable test builds remain in use today.
+
+- [ ] **QR pairing** — Have `tools/meowpod_phone.py` display a QR code for its current session. Scan it in Android, confirm the laptop and connect over the existing authenticated relay. Keep manual entry as a fallback. Test permission denial, invalid codes and relay restarts.
+- [ ] **Version information** — Refresh Home, Settings and Diagnostics. Show the installed app version, build number and channel, connected firmware version, MeowLink protocol and relay version where available. Distinguish the V0.7 regression baseline from the running firmware. Show unavailable values honestly.
+- [ ] **In-place APK updates** — Keep the package ID, use a protected long-lived signing key and increase the Android build number with each distributed update. Verify that two successive signed builds install over one another and retain preferences. Document the one-time transition from disposable builds. [Signing and migration](companion/ANDROID.md#android-update-plan).
+
+#### V0.8.2 release checks
+
+- [ ] Record heap, stack, flash, image size, transfer time and responsiveness. Exercise song and mode changes, cancellation, disconnect, replacement and reboot during photo testing.
+- [ ] Run the [Android checks](docs/testing.md#planned-android-checks) and V0.7 regression suite. Keep brightness conditional on real backlight support. Mobile GIF uploads and playback controls remain out of scope.
 
 **Exit criteria:** still images display correctly, only the selected mode changes, existing music and cats stay responsive, memory stays within measured limits, and the normal V0.7 regression passes. Test on Wokwi first; repeat on the physical panel later.
 
@@ -178,4 +200,4 @@ The existing bridge and manual serial tester remain standalone alternatives, not
 4. Track actual measured performance and explicit validation gaps. Simulator, compile and mock results are not substitutes for Android or real hardware tests.
 5. At each milestone: finish acceptance checklist, resolve reproducible regressions, update the roadmap and README commands, record evidence in testing docs, then create a stable release only after approval using the [release checklist](docs/README.md#release-checklist).
 
-**Next action** — Run the Phase 5 temporary photo checklist with the matching beta APK and phone relay. Retain the [Android regression checklist](companion/ANDROID.md#real-phone-acceptance-checklist) for future builds.
+**Next decision** — Wait for approval before implementing Phase 6. Phase 7 follows touch framing. V0.8.2 remains in beta until validation and release approval.

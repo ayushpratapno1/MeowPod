@@ -1,8 +1,16 @@
-# MeowPod · V0.8.1 Android Companion
+# MeowPod · Android and Windows companion
 
 [V0.8.1 release notes](CHANGELOG.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml)
 
 MeowPod is an ESP32-C3 music display with three animated cats. MeowPod mirrors music from Android or Windows. Keep using your music app for playback. MeowPod shows the title, artist, cover and timestamps. The played portion of the progress bar waves during playback and goes flat on pause.
+
+## Current beta
+
+V0.8 and V0.8.1 are complete. V0.8.1 remains the stable release. The V0.8.2 beta supports synchronized cat selection and one RAM-only photo. The maintainer [tested Phase 5](docs/testing.md#phase-5-validation) with Android and Wokwi and reported no issues.
+
+On the paired Android app, open **Customize → Custom image → Choose photo**. Preview Fit or Fill and upload. Use **Show image** to return to it from Cats or Music. Clearing the photo or restarting the Pod removes it. See the [photo guide](companion/ANDROID.md#temporary-photo).
+
+The [active roadmap](ROADMAP.md#active-roadmap) reserves touch framing for Phase 6 and QR pairing, version information and consistent APK signing for Phase 7. Current builds still use manual pairing and disposable keys.
 
 ## Android companion
 
@@ -151,6 +159,8 @@ The bridge sends metadata first, then the cover. Skipping cancels obsolete artwo
 **Buttons and views** — Boot starts in Cat mode. First playback after the first serial handshake can select Music once per firmware boot. Reconnecting does not rearm it. After that, **MODE** switches views and **NEXT CAT** cycles Scuba, Banana and Happy Dance in Cat mode. A track change keeps your view. The Windows bridge never controls your player.
 
 ## Serial tester
+
+For beta photo commands, see the [serial photo walkthrough](docs/v0.8.2-photo-transfer.md#try-it-on-windows). Exit the tester before connecting the Android relay.
 
 Start Wokwi, close the bridge and run **one** command in the terminal.
 

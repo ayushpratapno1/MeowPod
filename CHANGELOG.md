@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — V0.8.2 beta through Phase 5
+
+- Added display state reporting, remote cat selection and a local favorite.
+- Added one temporary RAM-only image with serial upload, verification, replacement, clearing and Image mode.
+- Added Android gallery selection, Fit and Fill previews, progress and cancellation through the paired laptop relay.
+- The maintainer reported no problems during [Phase 5 testing](docs/testing.md#phase-5-validation). The APK still reports 0.8.1 (801).
+
+See the [roadmap](ROADMAP.md#active-roadmap) for planned Phases 6 and 7.
+
 ## V0.8.1 — Android Companion
 
 - View playback, track progress and available cover art on Android with optional notification access. Demo works offline without permissions.

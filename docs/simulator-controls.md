@@ -1,11 +1,13 @@
-# Simulator controls in V0.7
+# Simulator controls
 
 Start [the color simulator](../README.md#everyday-start) from the project root. The two active-low inputs use internal pull-ups and 30 ms debounce.
 
 | Button | Pin | Action |
 | --- | --- | --- |
 | NEXT CAT | GPIO6 | Cycle Scuba, Banana and Happy Dance while in Cat mode |
-| MODE | GPIO10 | Switch Cat and Music views without changing playback |
+| MODE | GPIO10 | Cycle Cats → Music → Image → Cats on beta when a verified photo exists. Otherwise switch between Cats and Music. |
+
+On beta, clearing the image or restarting the simulator removes Image from the cycle. [Photo commands](v0.8.2-photo-transfer.md#try-it-on-windows) · [Android workflow](../companion/ANDROID.md#temporary-photo).
 
 Either button ends the automatic demo. Boot starts with cats. The first playing track after the first serial handshake may select Music once. Reconnects and subsequent tracks preserve the selected view.
 

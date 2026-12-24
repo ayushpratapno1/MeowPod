@@ -1,4 +1,6 @@
-# MeowPod V0.8.1 Android companion
+# MeowPod Android companion
+
+V0.8.1 is stable. The V0.8.2 Phase 5 beta adds remote cat selection and a [temporary photo](#temporary-photo). Its APK still carries version `0.8.1` and build `801`. Use the workflow run and commit to identify the build. [Phase 5 test record](../docs/testing.md#phase-5-validation).
 
 Start with **phone only**. You can use the demo and view Android playback without Expo Go, Metro, Wokwi, a laptop or a streaming account connected to MeowPod. See [device testing](../docs/testing.md#android-companion). The existing [web companion](README.md) stays available.
 
@@ -24,7 +26,7 @@ The system-bound listener receives changes in the background while Android allow
 This is a separate Android relay. It does not open the Windows/browser gateway to your network. Use only a trusted private Wi-Fi network. Stop all other serial clients, including the Windows gateway, before starting.
 
 1. Start the color simulator on the laptop. Keep Wokwi visible. Run `ipconfig` to find the laptop's Wi-Fi IPv4 address.
-2. In Windows Command Prompt at the V0.8.1 repository root, replace the example IP with that address.
+2. In Windows Command Prompt at the matching repository root, replace the example IP with that address.
 
 ```bat
 python -m pip install -r tools/requirements-v0.8.1-phone.txt
@@ -48,9 +50,33 @@ Use the Phase 5 beta APK on Android 9 or later, the matching phone relay with Py
 4. Replace the photo, cancel midway and check the earlier image is still available. Cancellation after verification cannot undo a committed photo. Disconnect midway and reconnect. Confirm there is no automatic upload.
 5. Replace successfully, clear the photo and confirm Show image disappears. Upload again and restart Wokwi. The Pod should start without a photo. Discard preview removes only the local selection.
 
+## Planned Android changes
+
+These features are on the [V0.8.2 roadmap](../ROADMAP.md#active-roadmap). Phase 5 uses automatic Fit and Fill and manual pairing.
+
+### Photo framing
+
+Phase 6 will let you pinch to zoom in or out, then drag the image inside the fixed preview. For example, select Fill and drag a subject near the left edge into view. Reset restores the selected preset. Only an explicit upload changes the Pod.
+
+### QR pairing
+
+In Phase 7 the laptop relay will display a private QR code when it starts. Open **Music access & pairing**, choose **Scan QR**, grant camera access when prompted and scan the code on your laptop. Confirm the laptop before sharing. Manual entry remains available if the camera is unavailable or permission is denied. After restarting the relay, use its new code. Treat the QR image like the private string and keep it out of logs, screenshots and chat.
+
+### Version details
+
+Phase 7 will read the app version and build from the installed package. Home and Settings should distinguish the connected firmware from the V0.7 test baseline. Diagnostics should list the negotiated MeowLink protocol and relay version separately. Show **Not reported** for missing values and **Disconnected** when the link closes.
+
+### Android update plan
+
+Today each test run creates a disposable key. Moving to the first build signed with the new long-lived key will require uninstalling an incompatible test build once. Record your theme and favorite first. Uninstalling clears local preferences.
+
+For Phase 7, retain `com.meowpod.companion`, reuse the same signing certificate and increment `versionCode` for each distributed build. Keep the private keystore and passwords in protected signing infrastructure with a secure recovery backup. Exclude them from the APK, source tree, logs and published artifacts. If signing credentials are missing, stop the update build instead of generating a replacement identity.
+
+Before announcing in-place updates, install two consecutive signed builds on the same phone and verify that settings survive. Android references cover [app signing](https://developer.android.com/studio/publish/app-signing) and [versioning](https://developer.android.com/studio/publish/versioning).
+
 ## Remote cat selection
 
-Use the Phase 2 or later color firmware and the Phase 3 relay and app together. Restart the Python relay after pulling changes. Pair again with the fresh private code. The browser gateway also supports the same controls.
+Use matching beta versions of the relay and app with color firmware that supports cat selection. Restart the Python relay after pulling changes. Pair again with the fresh private code. The browser gateway also supports the same controls.
 
 1. Open Customize and tap a cat. The preview changes locally. Save a favorite and reopen the app to check that the preference survives without sending a command.
 2. While in Cats, apply a different selection. Check the Pod and the **Selected on Pod** indicator. The relay sends SET_CAT and reads GET_STATE before confirming.

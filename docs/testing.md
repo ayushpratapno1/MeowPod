@@ -1,5 +1,25 @@
 # Testing and reproducibility
 
+## Phase 5 validation
+
+On 24 December 2026 the maintainer reported testing the Android photo feature with Wokwi and finding no problems. [MeowPod CI run 54](https://github.com/ayushpratapno1/MeowPod/actions/runs/51588101724) passed all ten jobs for `712d3c8`, including the Android test APK and three firmware builds. The local suite passed 106 Python and 22 companion tests. The APK label remained 0.8.1 (801).
+
+The earlier Phase 4 serial session displayed five PNG/JPEG Fit and Fill uploads in 27.0–43.2 seconds. The final status showed the active ID, no pending transfer and display completion. After clearing, selecting Image returned `IMAGE_UNAVAILABLE` as expected. These timings measure serial simulation only.
+
+The Android report covers the feature overall. Individual interruption and reboot results were not recorded separately. Keep the [photo checklist](../companion/ANDROID.md#temporary-photo) for regression testing.
+
+## Planned Android checks
+
+These checks are pending implementation and approval.
+
+| Phase | Exercise | Expected result |
+| --- | --- | --- |
+| 6 | Pinch in and out, then drag each corner into view with a marked test photo. Repeat with portrait, landscape, rotated and transparent sources. | The Pod shows the chosen region without stretching or a second center crop. |
+| 6 | Reset both presets, scroll outside the frame, cancel a replacement and restart the Pod. | Presets recover, scrolling works, cancellation before commit retains the old photo and reboot clears it. |
+| 7 | Scan a current relay QR, deny camera access, use manual pairing, then try malformed and previous-session codes. | Only valid confirmed sessions share media. Rejected scans expose no credentials. |
+| 7 | Compare package metadata with Settings. Connect, disconnect and reconnect to firmware with missing version data. | Home and Diagnostics distinguish the build, firmware, relay and protocol. No stale version appears. |
+| 7 | Check package ID, signer fingerprint and increasing build number. Set a favorite and theme in build A, then install B in place. | Android accepts the update and retains both preferences. Record the one-time disposable-key migration separately. |
+
 ## Android companion
 
 [Build 43](https://github.com/ayushpratapno1/MeowPod/actions/runs/51127088197) passed all ten jobs on `2abc369`, including the ARM APK, companion UI, native codecs, Python, Windows and three firmware targets. The release cleanup changes documentation and repository maintenance only.

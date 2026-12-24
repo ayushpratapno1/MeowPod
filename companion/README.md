@@ -1,4 +1,4 @@
-# MeowPod companion · V0.8.1
+# MeowPod companion · V0.8.1 stable and V0.8.2 beta
 
 **Android phone** · [Install the test APK and check live playback](ANDROID.md).
 
@@ -70,7 +70,7 @@ Troubleshooting: if Gateway is disconnected, check the Python process/code, use 
 1. Home starts disconnected and device controls are not enabled. **Try the demo** displays a clearly labeled local sample.
 2. Select Cats/Music in Demo mode. This changes only the illustration inside the app.
 3. Music shows the sample cover/title, elapsed/total time and gently waving played portion; there are no real music controls.
-4. Customize: Scuba, Banana, Happy Dance previews. The selected cat is local; the firmware has not gained remote cat selection. Custom image upload is deferred to V0.8.2.
+4. Customize lets you preview Scuba, Banana and Happy Dance. On beta, apply a cat when the connected firmware supports it. The [photo picker](ANDROID.md#temporary-photo) is Android-only.
 5. Settings: choose Dark, Light, or System; change reduced motion and auto-reconnect preference. Automatic reconnect retries a lost browser connection while the tab stays open. Refresh the page to verify persistence.
 6. Settings → Diagnostics → Demo scenarios: test playing, paused, absent session, artwork unavailable and unknown duration. These are synthetic source states, not playback commands.
 7. Exit Demo and confirm all sample media disappears. Verify mobile layout using browser responsive/device mode; narrow layout has bottom tabs, wide layout has a sidebar.
@@ -131,6 +131,8 @@ python scripts/smoke_gateway.py
 Requires Playwright/Chromium as installed above. This checks pairing, device handshake state, mode ACK, source cover, new-track artwork clearing, device reconnect and disconnect. It is not a physical device test.
 
 ## Scope and next steps
+
+Phase 5 Android supports one temporary photo via the phone relay. The [planned changes](ANDROID.md#planned-android-changes) cover touch framing, QR pairing, version details and signed Android updates. The browser continues to use the local Windows gateway.
 
 The Python gateway is the sole owner of the simulated MeowLink serial port, using the existing Windows source and transfer recovery. The browser distinguishes source metadata/cover, track ACK, artwork verified/cached, and observed display events; verified artwork need not be visible. V0.7 firmware cannot report physical mode or cat button changes. Local demo is independent. The maintainer completed live Windows and Wokwi testing.
 

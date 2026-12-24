@@ -2,7 +2,7 @@
 
 [Roadmap](../ROADMAP.md) · [Current firmware architecture](architecture.md) · [V0.7 baseline](v0.7-windows-bridge.md)
 
-**V0.8.1 status** — The [Android app](../companion/ANDROID.md) supports local demo, read-only playback and optional simulator pairing. The [web companion](../companion/README.md) uses the Windows gateway. Later milestones below describe planned features.
+**Current beta** — The [Android app](../companion/ANDROID.md) supports demo, read-only playback, simulator pairing, cat selection and one temporary photo. The [web companion](../companion/README.md) uses the Windows gateway. Touch framing and QR pairing remain planned.
 
 ## Design system
 
@@ -44,7 +44,7 @@ Mobile layout, top to bottom:
 
 1. Header: MeowPod wordmark and connection status (not a marketing greeting).
 2. Device card: name, connect/disconnect action, a compact 240:280 display illustration with the known track or cat preview, actual connection type and firmware information only when available.
-3. Display mode control: Cats / Music in V0.8. Later add Image when firmware advertises it. Show the pending/acknowledged selection and failure feedback.
+3. Display mode control: Cats / Music in V0.8. Phase 5 Android offers Image when the Pod has a verified photo. Show the pending/acknowledged selection and failure feedback.
 4. Optional compact Now Playing summary (title/artist or no session). Tap to open Music. A Customize shortcut opens the Customize tab, not an upload without confirmation.
 
 Do not claim this preview is a live screenshot. V0.7 does not report all manual button changes/current view. Label illustration/state as a preview or last acknowledged mode; after reconnect or an externally changed mode, treat unreported state as unknown. Never infer manual button state from a new song. Do not show fabricated battery percentage, brightness or signal strength.
@@ -70,12 +70,23 @@ Mobile layout:
 
 1. Header and preview area (display proportions 240:280).
 2. Built-in animations: Scuba / Banana / Happy Dance. Each has an asset preview and its name. Use the original asset timing; do not resample merely to animate the app. A local preview can change without sending anything to the Pod.
-3. Still image section: photo picker, aspect-fit/crop preview, explicit Upload & show, upload progress, cancel/retry and verified result once supported.
+3. In Phase 5, choose a photo, preview Fit or Fill, then upload explicitly. Show acknowledged progress and allow cancellation before verification. Confirm success after display readback.
 4. Supported display settings (future). Include brightness only when hardware and protocol actually support it.
 
-V0.8: built-in previews can be explored locally; Cats/Music mode switching is real. The firmware does not yet accept remote cat selection or still-image uploads. Show a short unavailability message only where necessary, or defer these controls. Do not simulate a successful device customization.
+The beta separates local preview, saved favorite and applied cat. Switching screen is a separate action. A verified photo stays in RAM until replacement, clearing or reboot. GIF upload remains outside scope.
 
-V0.8.2: allow one still image, supported cat selection and image mode when implemented and negotiated. A selected image is not sent until confirmation. If an upload fails, show recovery state and preserve the last valid display state as the implemented protocol allows; never claim a partial image displayed successfully. Reject unsupported/oversized sources or explain the conversion error. Persistence across reboot is an open firmware/storage decision. GIF upload via app is out of scope.
+### Touch framing
+
+Phase 6 proposal. Keep the preview at 6:7 and clip the image at its edges. Fit shows the whole image against black. Fill starts with a centered crop. These are starting positions.
+
+- A two-finger pinch changes scale around the gesture midpoint. One finger pans in both directions. Keep the subject under the fingers as the scale changes.
+- Allow zooming back out to Fit. Limit panning so the image cannot disappear. Keep smaller axes centered with black borders. Capture gestures inside the frame and leave page scrolling available outside it.
+- Reset restores the current preset. Changing the preset or source starts a new framing. Changing the preview alone sends nothing.
+- Use the same source coordinates for preview and final sampling. Apply orientation first and render directly from the source to the 120 × 140 output. Avoid enlarging an already reduced preset or re-centering during upload.
+
+### Pairing and build information
+
+Phase 7 proposal. Offer Scan QR and manual entry together. Request the camera only after a scan action, stop it on exit and show the laptop address before confirming sharing. Provide recoverable errors for expired sessions and unreadable codes. See the [Android plan](../companion/ANDROID.md#planned-android-changes) for version labels and update behavior.
 
 ## Screen 4 — Settings: connection and preferences
 
@@ -117,7 +128,7 @@ Use one shared state store for routes, connection, capability data, requested/ac
 | Android media | Not supported | Native | Retain | Real wireless transfer |
 | Cat/Music mode | Acknowledged commands | Reuse | Extend | Real device |
 | Built-in cat preview | Local | Local | Remote selection (when supported) | Real device |
-| Custom still image | Deferred | Deferred | Implement | Real device |
+| Custom still image | Deferred | Deferred | Android Fit/Fill tested, gestures planned | Real device |
 | Bluetooth discovery and pairing | None | None | None | Implement |
 | Battery percentage, brightness | Not fabricated | Not fabricated | As supported | Validate physical capability |
 
