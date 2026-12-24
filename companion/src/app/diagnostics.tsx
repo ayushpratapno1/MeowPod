@@ -22,7 +22,7 @@ export default function Diagnostics() {
       <Status label={gateway.snapshot?.device.connected?'MeowLink handshake verified':'MeowLink not connected'} tone={gateway.snapshot?.device.connected?'success':'muted'}/>
       {gateway.snapshot&&<>
         <Txt kind="small">Artwork window: {gateway.snapshot.device.window??'—'}</Txt>
-        <Txt kind="small">Last app mode ACK: {gateway.snapshot.device.mode??'Unknown'}</Txt>
+        <Txt kind="small">Pod mode: {gateway.snapshot.device.imageVisible?'Image':gateway.snapshot.device.mode??'Unknown'}</Txt>
         <Txt kind="small">Artwork: {gateway.snapshot.device.artwork}</Txt>
         <Txt kind="small" tone="muted">{gateway.snapshot.device.error}</Txt>
       </>}

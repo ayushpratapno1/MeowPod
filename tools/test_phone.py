@@ -20,7 +20,8 @@ if not find_spec("cryptography"):
     raise unittest.SkipTest("Install requirements-v0.8.1-phone.txt for the phone relay tests")
 
 from meowpod_phone import (GatewayState, Latest, PhoneGateway, ThumbnailCache,
-                           decode_media, private_address, server_tls)
+                           decode_media, private_address, server_tls, photo_command)
+from test_photo import Device
 
 
 def track(**patch):
@@ -36,6 +37,22 @@ def cover(size=160):
 
 
 class PhoneTests(unittest.TestCase):
+    def test_photo_constraints(self):
+        for patch in (dict(id=True), dict(pixels="AA=="), dict(pixels="!"*44800),
+                      dict(path="local.jpg"), dict(pixels="A"*44798+"==")):
+            with self.assertRaises(ValueError):
+                photo_command(dict(type="photo", id=1, pixels="A"*44800) | patch)
+        state = GatewayState()
+        state.link_status(True)
+        job = photo_command(dict(type="photo", id=1, pixels="A"*44800))
+        self.assertFalse(state.submit(job).result()[0])
+        state.link_status(True, can_photo=True)
+        state.observe_display((9, "music", "scuba"), True)
+        state.observe_display((8, "cats", "happy"), False)
+        self.assertTrue(state.snapshot(None)["hasPhoto"])
+        state.link_status(False)
+        self.assertFalse(state.snapshot(None)["hasPhoto"])
+
     def test_android_player_service_ids(self):
         for package, expected in (("com.apple.android.music", 2), ("com.spotify.music", 0),
                                   ("com.google.android.apps.youtube.music", 1), ("unknown", 3)):
@@ -86,6 +103,51 @@ class PhoneSocketTests(unittest.IsolatedAsyncioTestCase):
         await ws.send(json.dumps(dict(type="auth", token="test")))
         self.assertEqual(json.loads(await ws.recv())["type"], "ready")
         self.assertEqual(json.loads(await ws.recv())["revision"], -1)
+
+    async def photo_message(self, ws, kind):
+        async with asyncio.timeout(3):
+            while True:
+                data = json.loads(await ws.recv())
+                if data["type"] == kind:
+                    return data
+
+    async def test_photo_upload_and_cancel(self):
+        self.state.link_status(True, can_photo=True)
+        session = Mock()
+        session.link = Device()  # Simulates lost acknowledgements including PHOTO_END.
+        session.display.return_value = (2, "image", "happy")
+        pixels = bytes(range(240)) * 140
+        async with connect(self.url, ssl=self.client) as ws:
+            await self.pair(ws)
+            for ident in (1, 2):
+                await ws.send(json.dumps(dict(type="photo", id=ident,
+                                              pixels=base64.b64encode(pixels).decode())))
+                self.assertEqual((await self.photo_message(ws, "progress"))["percent"], 0)
+                self.state.apply(session, artwork=True)
+                job = self.state.command[0]
+                if ident == 2:
+                    await ws.send(json.dumps(dict(type="cancel_photo", id=ident)))
+                    self.assertTrue(await asyncio.to_thread(job.cancel.wait, 1))
+                await asyncio.to_thread(self.state.apply, session)
+                result = await self.photo_message(ws, "result")
+                self.assertEqual(result["ok"], ident == 1)
+                self.assertEqual(result.get("cancelled", False), ident == 2)
+                self.assertEqual(session.link.data, pixels)
+                self.assertTrue(self.state.snapshot(None)["imageVisible"])
+                if ident == 1:
+                    self.assertEqual(job.percent, 100)
+
+    async def test_photo_disconnect(self):
+        self.state.link_status(True, can_photo=True)
+        async with connect(self.url, ssl=self.client) as ws:
+            await self.pair(ws)
+            await ws.send(json.dumps(dict(type="photo", id=1, pixels="A"*44800)))
+            await self.photo_message(ws, "progress")
+            job = self.state.command[0]
+        self.assertTrue(await asyncio.to_thread(job.cancel.wait, 2))
+        session = Mock()
+        self.state.apply(session)
+        session.link.request.assert_not_called()
 
     async def test_cat_selection_during_music(self):
         self.state.link_status(True, can_set_cat=True)

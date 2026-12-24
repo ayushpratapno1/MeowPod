@@ -1,8 +1,9 @@
 import { Pressable, View, useWindowDimensions } from 'react-native';
-import { Check, Heart, ImagePlus, Cat, ArrowRight } from 'lucide-react-native';
+import { Check, Heart, Cat, ArrowRight } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useApp } from '../store/context';
 import { Card, PageHeader, Row, Txt, Button } from '../components/ui';
+import { PhotoCard } from '../components/PhotoCard';
 import { CATS, CatArt } from '../components/preview';
 
 export default function Customize() {
@@ -17,7 +18,7 @@ export default function Customize() {
   const favorite = preferences.favoriteCat === selected.id;
   const sending = CATS.find(c => c.id === gateway.pending);
   return <>
-    <PageHeader title="Customize" subtitle="Preview a cat, then choose which one your Pod uses."/>
+    <PageHeader title="Customize" subtitle="Choose a cat or preview a temporary photo."/>
     <View style={{flexDirection:wide?'row':'column',gap:16}}>
       <Card style={{flex:wide?1:undefined,gap:18}}>
         <Row><Cat size={23} color={colors.accent}/><Txt kind="heading">{selected.name}</Txt></Row>
@@ -31,8 +32,8 @@ export default function Customize() {
           {pod?.canSetCat ? <>
             <Button icon={Cat} label={sending?'Applying '+sending.name:applied?'Selected on Pod':'Apply '+selected.name}
               disabled={!!gateway.pending || applied} busy={!!sending} onPress={()=>gateway.applyCat(selected.id)}/>
-            <Txt kind="small" tone="muted">{pod.mode==='music'?'Music stays visible. Switch to Cats to see your selection.':'The Pod updates after you tap Apply.'}</Txt>
-            {pod.mode==='music' && <Button variant="secondary" label="Show Cats" disabled={!!gateway.pending} onPress={()=>selectMode('cats')}/>}
+            <Txt kind="small" tone="muted">{(pod.mode==='music' || pod.imageVisible)?'The current screen stays visible. Switch to Cats to see your selection.':'The Pod updates after you tap Apply.'}</Txt>
+            {(pod.mode==='music' || pod.imageVisible) && <Button variant="secondary" label="Show Cats" disabled={!!gateway.pending} onPress={()=>selectMode('cats')}/>}
           </> : <Txt kind="small" tone="muted">{pod?.connected?'Update the relay and firmware to enable cat selection.':'Connect your Pod to apply a cat.'}</Txt>}
           {!!gateway.result && <Txt kind="small" tone="muted">{gateway.result}</Txt>}
           {!!gateway.error && <Txt kind="small" tone="muted">{gateway.error}</Txt>}
@@ -55,10 +56,7 @@ export default function Customize() {
           })}
           <Txt kind="small" tone="muted">Tap a cat to preview it. Favorites stay in this app and never apply automatically.</Txt>
         </Card>
-        <Card>
-          <Row><View style={{padding:12,borderRadius:12,backgroundColor:colors.accentMuted}}><ImagePlus size={24} color={colors.accent}/></View><View style={{flex:1,gap:4}}><Txt kind="heading">Custom image</Txt><Txt kind="small" tone="muted">Display one still photo on your Pod.</Txt></View></Row>
-          <Txt kind="small" tone="muted">Image upload and Image mode arrive in V0.8.2. Mobile GIF upload is not planned.</Txt>
-        </Card>
+        <PhotoCard/>
       </View>
     </View>
   </>;

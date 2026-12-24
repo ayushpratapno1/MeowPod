@@ -16,12 +16,33 @@ from PIL import Image
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
-from meowpod_serial import Cmd, FEATURE_VIEW, FEATURE_STATE, FEATURE_CAT, CATS, parse_display, Link, ProtocolError, SERVICES, Session
+from meowpod_serial import FEATURE_PHOTO, upload_photo, Cmd, FEATURE_VIEW, FEATURE_STATE, FEATURE_CAT, CATS, parse_display, Link, ProtocolError, SERVICES, Session
 from meowpod_windows import Latest, Mirror, WindowsSource, observe
 
 PORT = 8765
 ORIGINS = ("http://localhost:8081", "http://127.0.0.1:8081")
 PROVIDERS = {value: key for key, value in SERVICES.items()}
+
+
+class PhotoCommand:
+    def __init__(self, action, pixels=None):
+        self.action = action
+        self.pixels = pixels
+        self.cancel = threading.Event()
+        self.percent = 0
+
+    def progress(self, done, total):
+        self.percent = done * 100 // total
+
+    def execute(self, session):
+        if self.cancel.is_set():
+            raise InterruptedError()
+        if self.action == "upload":
+            upload_photo(session.link, self.pixels, self.progress, self.cancel.is_set)
+        elif self.action == "clear":
+            session.link.request(Cmd.PHOTO_CLEAR)
+        else:
+            session.view(2)
 
 
 class GatewayState:
@@ -31,7 +52,7 @@ class GatewayState:
         self.connected = False
         self.error = "Waiting for MeowLink"
         self.revision = self.cat = None
-        self.can_set_cat = False
+        self.can_set_cat = self.can_photo = self.has_photo = False
         self.mode = None
         self.track = self.art = self.displayed = None
         self.acked_duration = None
@@ -41,9 +62,11 @@ class GatewayState:
         self.generation = 0
         self.source_status = "waiting"
 
-    def link_status(self, connected, error="", window=None, can_set_cat=False):
+    def link_status(self, connected, error="", window=None, can_set_cat=False, can_photo=False):
         with self.lock:
             self.generation += 1
+            self.can_photo = connected and can_photo
+            self.has_photo = False
             self.can_set_cat = connected and can_set_cat
             self.revision = self.cat = None
             self.connected, self.error, self.window = connected, error, window
@@ -56,7 +79,7 @@ class GatewayState:
                 if future.set_running_or_notify_cancel():
                     future.set_result((False, "Device connection changed"))
 
-    def observe_display(self, report):
+    def observe_display(self, report, available=None):
         revision, mode, cat = report
         with self.lock:
             if not self.connected:
@@ -65,22 +88,31 @@ class GatewayState:
             if self.revision is not None and (revision - self.revision) % (1 << 32) >= (1 << 31):
                 return
             self.revision, self.mode, self.cat = revision, mode, cat
+            if available is not None:
+                self.has_photo = available
 
     def submit(self, mode):
         future = Future()
         with self.lock:
-            if mode not in ("cats", "music") and (mode not in CATS or not self.can_set_cat):
+            if isinstance(mode, PhotoCommand):
+                if not self.can_photo or (mode.action != "upload" and not self.has_photo):
+                    future.set_result((False, "Photo unavailable"))
+                    return future
+            elif mode not in ("cats", "music") and (mode not in CATS or not self.can_set_cat):
                 future.set_result((False, "Cat selection unavailable"))
-            elif not self.connected or self.command is not None:
+                return future
+            if not self.connected or self.command is not None:
                 future.set_result((False, "Device unavailable or command already queued"))
             else:
                 self.command = (mode, future)
         return future
 
-    def apply(self, session):
+    def apply(self, session, artwork=False):
         """Only the serial worker calls this, including between artwork batches."""
         with self.lock:
             command = self.command
+            if artwork and command and isinstance(command[0], PhotoCommand):
+                return
             self.command = None
         if command is None:
             return
@@ -88,6 +120,18 @@ class GatewayState:
         if not future.set_running_or_notify_cancel():
             return
         try:
+            if isinstance(mode, PhotoCommand):
+                try:
+                    mode.execute(session)
+                except InterruptedError:
+                    if not mode.cancel.is_set():
+                        raise
+                    future.set_result((False, "Cancelled"))
+                    return
+                self.observe_display(session.display())
+                confirmed = not self.has_photo if mode.action == "clear" else self.mode == "image"
+                future.set_result((confirmed, "Photo readback"))
+                return
             if mode in CATS:
                 session.cat(mode)
                 # Require an authoritative readback even if the change event was lost.
@@ -116,6 +160,7 @@ class GatewayState:
                 "canSetCat": self.can_set_cat, "cat": self.cat, "displayRevision": self.revision,
                 # Phase 3 clients only accept cats/music/null. Do not mislabel a photo.
                 "imageVisible": self.mode == "image",
+                "canPhoto": self.can_photo, "hasPhoto": self.has_photo,
                 "mode": None if self.mode == "image" else self.mode, "generation": self.generation, "window": self.window,
                 "metadataAck": art_matches and self.acked_duration == media.duration,
                 "artwork": self.art_state if art_matches else "pending",
@@ -135,6 +180,8 @@ class GatewayLink(Link):
             with self.gateway.lock:
                 self.gateway.window = self.window
                 for (cmd, payload), reply in zip(commands, replies):
+                    if cmd == Cmd.GET_STATE and self.features & FEATURE_PHOTO:
+                        self.gateway.observe_display(parse_display(reply), reply.split()[-1] == "1")
                     if cmd == Cmd.TRACK:
                         track, art, duration = struct.unpack_from("<III", payload)
                         same_art = self.gateway.art == art
@@ -156,7 +203,7 @@ class GatewayLink(Link):
                     fields = event.split()
                     if fields[:1] == ["STATE_CHANGED"] and self.features & FEATURE_STATE:
                         try:
-                            self.gateway.observe_display(parse_display(event, "STATE_CHANGED"))
+                            self.gateway.observe_display(parse_display(event, "STATE_CHANGED"), fields[-1] == "1")
                         except ProtocolError:
                             self.diagnostic("Ignoring malformed display event")
                     if len(fields) == 3 and fields[0] == "ART_DISPLAYED":
@@ -189,7 +236,7 @@ class GatewayMirror(Mirror):
 
     def checkpoint(self, art_id):
         super().checkpoint(art_id)
-        self.gateway.apply(self.session)
+        self.gateway.apply(self.session, artwork=True)
 
     def pump(self):
         self.gateway.apply(self.session)
@@ -214,10 +261,12 @@ def serial_worker(args, latest, stop, state, make_link=GatewayLink):
                 session.hello()
                 if not link.features & FEATURE_VIEW:
                     raise ProtocolError("Gateway requires V0.6.5 or newer")
-                initial = session.display() if link.features & FEATURE_STATE else None
-                state.link_status(True, window=link.window, can_set_cat=bool(initial and link.features & FEATURE_CAT))
-                if initial is not None:
-                    state.observe_display(initial)
+                reports = bool(link.features & FEATURE_STATE)
+                state.link_status(True, window=link.window,
+                                  can_set_cat=bool(reports and link.features & FEATURE_CAT),
+                                  can_photo=bool(reports and link.features & FEATURE_PHOTO))
+                if reports:
+                    state.observe_display(session.display())
                 print("MeowPod connected.", flush=True)
                 mirror = GatewayMirror(link, latest, stop, state, session)
                 while not stop.is_set():

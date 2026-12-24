@@ -53,3 +53,17 @@ test('remote cat selection needs explicit support and confirmed device state', (
   assert.equal(current.snapshot?.device.mode,'music');
   assert.equal(current.snapshot?.device.canSetCat,true);
 });
+
+test('image mode, progress and photo availability follow the paired Pod', () => {
+  const relay = {phase:'connected', revision:12, pending:'upload', percent:74,
+    device:{...EMPTY_GATEWAY,connected:true,canPhoto:true,hasPhoto:true,imageVisible:true}} as const;
+  const state = phoneState({...frame,relay});
+  assert.equal(state.snapshot?.device.imageVisible,true);
+  assert.equal(state.snapshot?.device.hasPhoto,true);
+  assert.equal(state.pending,'upload');
+  assert.equal(state.percent,74);
+  const lost = phoneState({...frame,relay:{...relay,device:{...relay.device,connected:false}}});
+  assert.equal(lost.snapshot?.device.canPhoto,false);
+  assert.equal(lost.snapshot?.device.hasPhoto,false);
+  assert.equal(lost.snapshot?.device.imageVisible,false);
+});

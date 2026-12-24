@@ -1,5 +1,7 @@
 package com.meowpod.media
 
+import android.app.Activity
+import expo.modules.kotlin.Promise
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
@@ -38,10 +40,61 @@ internal object Phone {
 }
 
 class MeowMediaModule : Module() {
+  private var picker: Promise? = null
+  private val pickerCode = 5281
   private fun context() = requireNotNull(appContext.reactContext).applicationContext
 
   override fun definition() = ModuleDefinition {
     Name("MeowMedia")
+
+    AsyncFunction("pickPhoto") { promise: Promise ->
+      val activity = requireNotNull(appContext.currentActivity)
+      activity.runOnUiThread {
+        if (picker != null || Build.VERSION.SDK_INT < 28) {
+          promise.reject("PICKER", "Photo picker unavailable", null)
+        } else {
+          picker = promise
+          try {
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+              type = "image/*"
+              addCategory(Intent.CATEGORY_OPENABLE)
+              putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "image/png"))
+            }
+            activity.startActivityForResult(intent, pickerCode)
+          } catch (_: Exception) {
+            picker = null
+            promise.reject("PICKER", "Cannot open gallery", null)
+          }
+        }
+      }
+    }
+
+    OnActivityResult { activity, result ->
+      if (result.requestCode == pickerCode) {
+        val promise = picker
+        picker = null
+        val uri = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || uri == null || Build.VERSION.SDK_INT < 28) {
+          promise?.resolve()
+        } else if (promise != null) {
+          val resolver = activity.applicationContext.contentResolver
+          kotlin.concurrent.thread(name = "MeowPod photo") {
+            try {
+              promise.resolve(preparePhoto(resolver, uri))
+            } catch (_: Exception) {
+              promise.reject("PHOTO", "Cannot read image", null)
+            } catch (_: OutOfMemoryError) {
+              promise.reject("PHOTO", "Image too large", null)
+            }
+          }
+        }
+      }
+    }
+
+    AsyncFunction("photo") { action: String, pixels: String ->
+      Phone.worker.post { Phone.relay.photo(action, pixels) }
+      Unit
+    }
 
     AsyncFunction("settings") {
       context().startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)

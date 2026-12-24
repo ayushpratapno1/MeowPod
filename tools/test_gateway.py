@@ -57,6 +57,32 @@ class StateTests(unittest.TestCase):
         self.assertIsNone(self.state.cat)
         link.close()
 
+    @patch("serial.serial_for_url")
+    def test_photo_availability_show_and_clear(self, serial):
+        from meowpod_serial import Session, FEATURE_STATE, FEATURE_PHOTO, FEATURE_VIEW
+        from meowpod_gateway import PhotoCommand
+        self.state.link_status(True, can_photo=True)
+        link = GatewayLink(self.state, "COM1")
+        session = Session(link)
+        session.claimed = True
+        link.features = FEATURE_STATE | FEATURE_PHOTO | FEATURE_VIEW
+        serial.return_value.read_until.side_effect = [
+            b"MP ACK 1 OK STATE 8 1 1 1\n",
+            b"MP ACK 2 OK DONE\n",
+            b"MP ACK 3 OK STATE 9 2 1 1\n",
+            b"MP ACK 4 OK DONE\n",
+            b"MP ACK 5 OK STATE 10 0 1 0\n",
+        ]
+        session.display()
+        self.assertTrue(self.state.has_photo)
+        for action in ("show", "clear"):
+            result = self.state.submit(PhotoCommand(action))
+            self.state.apply(session)
+            self.assertTrue(result.result()[0])
+            self.assertEqual(self.state.snapshot(None)["imageVisible"], action == "show")
+        self.assertFalse(self.state.submit(PhotoCommand("show")).result()[0])
+        link.close()
+
     def test_cat_needs_capability_and_readback(self):
         self.assertFalse(self.state.submit("happy").result()[0])
         self.state.link_status(True, can_set_cat=True)

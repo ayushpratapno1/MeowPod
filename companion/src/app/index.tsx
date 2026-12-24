@@ -36,6 +36,9 @@ export default function Home() {
             <Choice label="Cats" icon={Cat} selected={device.mode==='cats'} disabled={!canSelect} onPress={()=>selectMode('cats')}/>
             <Choice label="Music" icon={Music2} selected={device.mode==='music'} disabled={!canSelect} onPress={()=>selectMode('music')}/>
           </View>
+          {!device.demo && gateway.phone && gateway.snapshot?.device.canPhoto && gateway.snapshot.device.hasPhoto &&
+            <Button icon={ImagePlus} variant="secondary" label={gateway.snapshot.device.imageVisible?'Image on display':'Show image'}
+              disabled={!canSelect || gateway.snapshot.device.imageVisible} onPress={()=>gateway.phone?.photo('show')}/>}
           <Txt kind="small" tone="muted">{device.demo?'Changes the local preview, not a connected Pod.':gateway.pending?'Waiting for the device ACK…':linked?gateway.snapshot?.device.cat?'Synced with the Pod, including button changes.':'Showing the last acknowledged selection. This firmware does not report button changes.':'Available after a device connection.'}</Txt>
           {gateway.result!==''&&<Txt kind="small" tone="muted">{gateway.result}</Txt>}
         </Card>
@@ -53,7 +56,7 @@ export default function Home() {
         </Card>
         <Card>
           <Row><View style={{padding:11,borderRadius:12,backgroundColor:colors.accentMuted}}><ImagePlus color={colors.accent} size={24}/></View>
-            <View style={{flex:1,gap:3}}><Txt kind="heading">Make it yours</Txt><Txt tone="muted" kind="small">Explore your three cat animations.</Txt></View>
+            <View style={{flex:1,gap:3}}><Txt kind="heading">Make it yours</Txt><Txt tone="muted" kind="small">Choose a cat or a photo.</Txt></View>
           </Row>
           <Button label="Customize" variant="ghost" onPress={()=>router.navigate('/customize')} icon={ArrowRight}/>
         </Card>

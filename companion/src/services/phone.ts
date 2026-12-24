@@ -16,7 +16,7 @@ type NativeTrack = {
 };
 type Frame = {
   revision: number; access: Access; media?: NativeTrack | null;
-  relay?: { phase?: GatewayPhase; pending?: string; result?: string; error?: string;
+  relay?: { phase?: GatewayPhase; pending?: string; percent?: number; result?: string; error?: string;
     device?: unknown; revision?: number };
 };
 
@@ -53,6 +53,8 @@ export function phoneState(frame: Frame, previous?: { revision: number; media: M
   return {
     revision: frame.revision, media, access: frame.access, player: track ? providerName(track.source) : '',
     phase, snapshot, error: relay?.error ?? '', result: relay?.result ?? '',
-    pending: relay?.pending === 'scuba' || relay?.pending === 'banana' || relay?.pending === 'happy' || relay?.pending === 'music' || relay?.pending === 'cats' ? relay.pending : null,
+    percent: Math.max(0, Math.min(100, relay?.percent ?? 0)),
+    pending: relay?.pending === 'upload' || relay?.pending === 'cancelling' ||
+      relay?.pending === 'clear' || relay?.pending === 'show' || relay?.pending === 'scuba' || relay?.pending === 'banana' || relay?.pending === 'happy' || relay?.pending === 'music' || relay?.pending === 'cats' ? relay.pending : null,
   } as const;
 }

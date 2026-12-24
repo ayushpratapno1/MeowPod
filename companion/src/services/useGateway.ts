@@ -5,7 +5,10 @@ import type { CatId, ViewMode } from '../types/model';
 import { useWebGateway } from './useWebGateway';
 import { phoneState } from './phone';
 
+type PhotoAction = 'upload' | 'show' | 'clear' | 'cancel';
 type Reader = {
+  pickPhoto: () => Promise<string | null>;
+  photo: (action: PhotoAction, pixels: string) => Promise<void>;
   read: (revision: number) => Promise<string>;
   settings: () => Promise<void>;
   connect: (code: string, retry: boolean) => Promise<void>;
@@ -61,7 +64,9 @@ export function useGateway(autoReconnect: boolean) {
   }
   return {
     ...phone, error: error || phone.error, supported:!!reader,
-    phone: { ...phone, settings: () => perform(reader?.settings()) },
+    phone: { ...phone, pickPhoto: reader?.pickPhoto ? () => reader.pickPhoto() : null,
+      photo: (action:PhotoAction, pixels='') => perform(reader?.photo(action, pixels)),
+      settings: () => perform(reader?.settings()) },
     connect: (code:string) => perform(reader?.connect(code.trim(), autoReconnect)),
     disconnect: () => perform(reader?.disconnect()),
     applyCat: (cat:CatId) => perform(reader?.selectCat(cat)),

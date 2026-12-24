@@ -39,6 +39,7 @@ internal class PhoneRelay(private val handler: Handler) {
   private var delay = 1000L
   private var phase = "disconnected"
   private var pending = ""
+  private var percent = 0
   private var result = ""
   private var device: JSONObject? = null
   private var confirmedRevision = -1L
@@ -52,6 +53,7 @@ internal class PhoneRelay(private val handler: Handler) {
     snapshot = JSONObject().apply {
       put("phase", phase)
       put("pending", pending)
+      put("percent", percent)
       put("result", result)
       put("error", error)
       put("device", device)
@@ -164,9 +166,26 @@ internal class PhoneRelay(private val handler: Handler) {
       sendCommand("set_cat", "cat", cat)
   }
 
-  private fun sendCommand(type: String, key: String, value: String) {
+  fun photo(action: String, pixels: String) {
+    if (action == "cancel" && pending == "upload") {
+      if (socket?.send(JSONObject().put("type","cancel_photo").put("id",serial).toString()) != true)
+        return lost(true)
+      pending = "cancelling"
+      notifyUi()
+      return
+    }
+    if (device?.optBoolean("canPhoto") != true || pending.isNotEmpty()) return
+    if (action == "upload" && pixels.length == 44800) {
+      percent = 0
+      sendCommand("photo", "pixels", pixels, action)
+    } else if (action in listOf("show", "clear") && device?.optBoolean("hasPhoto") == true) {
+      sendCommand("photo", "action", action)
+    }
+  }
+
+  private fun sendCommand(type: String, key: String, value: String, label: String = value) {
     if (phase != "connected" || device?.optBoolean("connected") != true || pending.isNotEmpty()) return
-    pending = value
+    pending = label
     result = ""
     serial = if (serial == Int.MAX_VALUE) 1 else serial + 1
     if (socket?.send(JSONObject().put("type",type).put(key,value).put("id",serial).toString()) != true)
@@ -193,12 +212,23 @@ internal class PhoneRelay(private val handler: Handler) {
         device = next
         confirmedRevision = data.getLong("revision")
       }
+      "progress" -> if (pending == "upload" && data.getInt("id") == serial) {
+        percent = data.getInt("percent").coerceIn(percent, 100)
+      }
       "result" -> if (pending.isNotEmpty() && data.getInt("id") == serial) {
-        val catRequest = pending != "music" && pending != "cats"
+        val ok = data.getBoolean("ok")
+        result = when (pending) {
+          "upload", "cancelling" -> when {
+            ok -> "Photo displayed."
+            data.optBoolean("cancelled") -> "Upload cancelled."
+            else -> "Photo unconfirmed. Check the Pod before retrying."
+          }
+          "show" -> if (ok) "Image selected." else "Image unavailable."
+          "clear" -> if (ok) "Photo cleared." else "Clear unconfirmed."
+          "music", "cats" -> if (ok) "Mode acknowledged by MeowLink." else "View change unconfirmed."
+          else -> if (ok) "Cat confirmed." else "Cat selection unconfirmed. Try again."
+        }
         pending = ""
-        result = if (catRequest) {
-          if (data.getBoolean("ok")) "Cat confirmed." else "Cat selection unconfirmed. Try again."
-        } else if (data.getBoolean("ok")) "Mode acknowledged by MeowLink." else "View change unconfirmed."
       }
       else -> error("Unexpected message")
     }

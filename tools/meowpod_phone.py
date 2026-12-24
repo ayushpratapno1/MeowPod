@@ -19,7 +19,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from PIL import Image
 from websockets.asyncio.server import serve
 
-from meowpod_gateway import Gateway, GatewayState, display_command, message, serial_worker
+from meowpod_gateway import Gateway, PhotoCommand, GatewayState, display_command, message, serial_worker
 from meowpod_serial import MAX_DURATION
 from meowpod_windows import FALLBACK_ART, Latest, Media, ThumbnailCache, service_for
 
@@ -86,6 +86,21 @@ def decode_media(value, cache):
                  value["playing"], time.monotonic(), speed, art)
 
 
+def photo_command(data):
+    ident = data.get("id")
+    if type(ident) is not int or not 1 <= ident < 2**31:
+        raise ValueError("Invalid request ID")
+    if set(data) == {"type", "id", "action"} and data["action"] in ("show", "clear"):
+        return PhotoCommand(data["action"])
+    pixels = data.get("pixels")
+    if set(data) != {"type", "id", "pixels"} or not isinstance(pixels, str) or len(pixels) != 44800:
+        raise ValueError("Invalid photo frame")
+    raw = base64.b64decode(pixels, validate=True)
+    if len(raw) != 33600:
+        raise ValueError("Invalid photo size")
+    return PhotoCommand("upload", raw)
+
+
 class PhoneGateway(Gateway):
     """Reuse the single authenticated peer and existing MeowLink ACK semantics."""
     revision = -1
@@ -109,7 +124,7 @@ class PhoneGateway(Gateway):
 
     async def receive(self, ws):
         cache = ThumbnailCache(limit=2)
-        command = None
+        command = photo = None
         try:
             async for raw in ws:
                 data = message(raw)
@@ -123,14 +138,22 @@ class PhoneGateway(Gateway):
                         media = await asyncio.to_thread(decode_media, data["media"], cache)
                         self.latest.publish(media)
                     self.revision = data["revision"]
+                elif data.get("type") == "cancel_photo":
+                    if set(data) != {"type", "id"} or type(data["id"]) is not int:
+                        raise ValueError("Invalid cancel")
+                    if photo and data["id"] == photo[0]:
+                        photo[1].cancel.set()
                 elif command is None or command.done():
-                    selection = display_command(data)
+                    selection = photo_command(data) if data.get("type") == "photo" else display_command(data)
+                    photo = (data["id"], selection) if isinstance(selection, PhotoCommand) else None
                     command = asyncio.create_task(self.command_result(ws, data["id"], selection))
                 else:
                     raise ValueError("Unknown command")
         except (ValueError, OSError, Image.DecompressionBombError, RecursionError):
             await ws.close(1008, "Invalid phone update")
         finally:
+            if photo:
+                photo[1].cancel.set()
             if command:
                 command.cancel()
                 await asyncio.gather(command, return_exceptions=True)
@@ -138,10 +161,26 @@ class PhoneGateway(Gateway):
 
     async def command_result(self, ws, request_id, selection):
         try:
-            ok, _ = await asyncio.wait_for(asyncio.wrap_future(self.state.submit(selection)), 30)
+            future = asyncio.wrap_future(self.state.submit(selection))
+            if isinstance(selection, PhotoCommand):
+                try:
+                    async with asyncio.timeout(180):
+                        last = -1
+                        while not future.done():
+                            if selection.action == "upload" and selection.percent != last:
+                                last = selection.percent
+                                await ws.send(json.dumps({"type": "progress", "id": request_id, "percent": last}))
+                            await asyncio.wait([future], timeout=.25)
+                        ok, reason = future.result()
+                finally:
+                    selection.cancel.set()
+                    future.cancel()
+            else:
+                ok, reason = await asyncio.wait_for(future, 30)
         except TimeoutError:
-            ok = False
-        await ws.send(json.dumps({"type": "result", "id": request_id, "ok": ok}))
+            ok, reason = False, "Timeout"
+        await ws.send(json.dumps({"type": "result", "id": request_id, "ok": ok,
+                                  **({"cancelled": True} if reason == "Cancelled" else {})}))
 
 
 async def run(args):

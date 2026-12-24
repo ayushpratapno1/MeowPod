@@ -38,6 +38,16 @@ python tools/meowpod_phone.py --bind 192.168.1.23
 
 While paired, the app sends the current title, artist, player package, timeline, playback state and scaled cover to the specified laptop over TLS. The laptop converts the cover to MeowLink format and forwards it to Wokwi. If automatic reconnect is enabled, sharing can resume after a network interruption while the pairing remains in memory. The certificate lasts one day. Start a new relay session to pair again.
 
+## Temporary photo
+
+Use the Phase 5 beta APK on Android 9 or later, the matching phone relay with Python 3.12 and the Phase 4 color firmware. Exit the serial prompt with `quit` before starting the relay. Pair as above. No additional firmware build is needed if the serial photo tests already passed.
+
+1. Open **Customize → Custom image → Choose photo**. Select one still JPEG or PNG up to 24 MP and 32 MiB. Check portrait orientation and transparent edges. Preview both Fit and Fill. Cancelling the picker keeps the earlier preview.
+2. Tap **Upload to Pod**. Only the selected 120 × 140 RGB565 frame (33,600 bytes) goes to the laptop. Wait for **Photo displayed**. Wokwi may take tens of seconds. Album artwork and new playback changes can wait while the serial transfer runs.
+3. Switch between Cats, Music and Image using Home and the simulator button. The app reports Image mode without downloading the picture. Compare the Pod to the local preview before choosing another photo.
+4. Replace the photo, cancel midway and check the earlier image is still available. Cancellation after verification cannot undo a committed photo. Disconnect midway and reconnect. Confirm there is no automatic upload.
+5. Replace successfully, clear the photo and confirm Show image disappears. Upload again and restart Wokwi. The Pod should start without a photo. Discard preview removes only the local selection.
+
 ## Remote cat selection
 
 Use the Phase 2 or later color firmware and the Phase 3 relay and app together. Restart the Python relay after pulling changes. Pair again with the fresh private code. The browser gateway also supports the same controls.

@@ -70,7 +70,7 @@ export function PodPreview({ width = 216 }: { width?: number }) {
       <View style={{width:30,height:13,borderWidth:4,borderColor:'#55555F',borderRadius:10,marginBottom:-1}}/>
       <View style={{width:'100%', aspectRatio:240/280, backgroundColor:'#31313C',borderRadius:30,padding:9,borderWidth:1,borderColor:'#545461'}}>
         <View style={{flex:1,borderRadius:22,overflow:'hidden',backgroundColor:music?'#171520':'#181831',justifyContent:'center',alignItems:'center'}}>
-          {music ? <View style={{width:'100%',padding:13,gap:4}}>
+          {!device.demo && gateway.snapshot?.device.imageVisible ? <Txt style={{color:"#fff"}}>Image on Pod</Txt> : music ? <View style={{width:'100%',padding:13,gap:4}}>
             <View style={{width:'68%',alignSelf:'center'}}><Artwork media={device.media}/></View>
             <Txt kind="label" style={{color:'#FFF',fontSize:13,textAlign:'center'}} numberOfLines={1}>{device.media?.title ?? 'No session'}</Txt>
             <Txt kind="small" style={{color:'#BCB9CB',fontSize:10,textAlign:'center'}} numberOfLines={1}>{device.media?.artist ?? 'Waiting for media'}</Txt>
