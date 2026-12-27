@@ -1,6 +1,6 @@
 # MeowPod Android companion
 
-The Phase 7 beta is `0.8.2-beta.7`. V0.8.1 remains stable. See [first-time signing](#android-update-plan) before downloading a build.
+The release verification build uses `0.8.2` for Android, firmware and relay. Install over signed Build 61 without uninstalling. Rebuild the color firmware for the new version report. See [first-time signing](#android-update-plan) before downloading a build.
 
 Start with **phone only**. You can use the demo and view Android playback without Expo Go, Metro, Wokwi, a laptop or a streaming account connected to MeowPod. See [device testing](../docs/testing.md#android-companion). The existing [web companion](README.md) stays available.
 
@@ -11,7 +11,7 @@ Start with **phone only**. You can use the demo and view Android playback withou
 3. Transfer the APK to your phone if needed. Open it from Files and approve installation only if you trust this build. Revoke any temporary install permission afterwards. Leave Play Protect enabled.
 4. Launch **MeowPod**. Try the demo before granting access. Check the cats, progress animation, themes and navigation. Exit demo.
 
-The first permanent build requires a one-time uninstall of any prior test APK signed by a disposable key. Record your settings first. Thereafter use the same signer and a newer build number. Leave Play Protect on.
+Only migration from an old disposable signing key requires a one-time uninstall of any prior test APK signed by a disposable key. Record your settings first. Thereafter use the same signer and a newer build number. Leave Play Protect on.
 
 ## Read Android playback
 

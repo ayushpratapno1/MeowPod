@@ -1,17 +1,17 @@
 # Changelog
 
-## Unreleased — V0.8.2 beta through Phase 7
+## V0.8.2 — Personalization and Android improvements (pending approval)
 
 - Added private QR pairing with manual fallback, runtime versions and owner-provisioned APK signing. Two-build update validation remains pending.
 
 - Phase 6 follow-up removes Fit and Fill from Android, blocks duplicate uploads and shows the confirmed photo on Home and Customize.
-- Phase 6 adds pinch zoom, panning, full-image reset and local crop review before upload. Device testing is pending.
+- Phase 6 adds pinch zoom, panning, full-image reset and local crop review before upload. The maintainer confirmed the framing fixes.
 - Added display state reporting, remote cat selection and a local favorite.
 - Added one temporary RAM-only image with serial upload, verification, replacement, clearing and Image mode.
 - Added Android gallery selection, Fit and Fill previews, progress and cancellation through the paired laptop relay.
-- The maintainer reported no problems during [Phase 5 testing](docs/testing.md#phase-5-validation). The APK still reports 0.8.1 (801).
+- The maintainer reported no problems during [Phase 5 testing](docs/testing.md#phase-5-validation). That earlier APK reported 0.8.1 (801).
 
-See the [roadmap](ROADMAP.md#active-roadmap) for remaining checks and Phase 7.
+See the [roadmap](ROADMAP.md#active-roadmap) for remaining release checks.
 
 ## V0.8.1 — Android Companion
 

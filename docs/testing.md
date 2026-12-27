@@ -1,5 +1,9 @@
 # Testing and reproducibility
 
+## V0.8.2 release verification
+
+The maintainer confirmed the signed [Build 61](https://github.com/ayushpratapno1/MeowPod/actions/runs/52158814737) on Android. The next build keeps the same package and signing identity. Install it directly over Build 61 and check theme, favorite cat, notification access and QR pairing. Verify Settings shows app 0.8.2 with a higher build number. Restart the updated relay and rebuild color_sim to check firmware and relay 0.8.2 with MeowLink V1. Record the upgrade result before release.
+
 ## Phase 5 validation
 
 On 24 December 2026 the maintainer reported testing the Android photo feature with Wokwi and finding no problems. [MeowPod CI run 54](https://github.com/ayushpratapno1/MeowPod/actions/runs/51588101724) passed all ten jobs for `712d3c8`, including the Android test APK and three firmware builds. The local suite passed 106 Python and 22 companion tests. The APK label remained 0.8.1 (801).
@@ -10,7 +14,7 @@ The Android report covers the feature overall. Individual interruption and reboo
 
 ## Planned Android checks
 
-Phase 6 fixes were confirmed by the maintainer. Phase 7 is awaiting device checks. The JVM checks in `companion/tests/FramingTest.kt` cover focal zoom, limits, edge bounds, reset and independent edit copies. Compile together with `Framing.kt` and run the resulting main function. They do not exercise Android touch dispatch.
+Phase 6 fixes were confirmed by the maintainer. The maintainer also reported successful Phase 7 testing. Individual cases below remain a regression checklist. The JVM checks in `companion/tests/FramingTest.kt` cover focal zoom, limits, edge bounds, reset and independent edit copies. Compile together with `Framing.kt` and run the resulting main function. They do not exercise Android touch dispatch.
 
 | Phase | Exercise | Expected result |
 | --- | --- | --- |

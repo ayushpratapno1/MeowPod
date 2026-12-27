@@ -4,9 +4,9 @@
 
 MeowPod is an ESP32-C3 music display with three animated cats. MeowPod mirrors music from Android or Windows. Keep using your music app for playback. MeowPod shows the title, artist, cover and timestamps. The played portion of the progress bar waves during playback and goes flat on pause.
 
-## Current beta
+## V0.8.2 release verification
 
-V0.8 and V0.8.1 are complete. V0.8.1 remains the stable release. The V0.8.2 beta supports synchronized cat selection and one RAM-only photo. The maintainer [tested Phase 5](docs/testing.md#phase-5-validation) with Android and Wokwi and reported no issues.
+V0.8 and V0.8.1 are complete. V0.8.1 remains the stable release. The V0.8.2 build supports synchronized cat selection and one RAM-only photo. The maintainer [tested Phase 5](docs/testing.md#phase-5-validation) with Android and Wokwi and reported no issues.
 
 On the paired Android app, open **Customize → Custom image → Choose photo**. Pinch and drag, then select **Use frame**. Review the result before uploading. Use **Show image** to return to it from Cats or Music. Clearing the photo or restarting the Pod removes it. See the [photo guide](companion/ANDROID.md#temporary-photo).
 

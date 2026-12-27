@@ -20,7 +20,7 @@ test('scan requires private address, version, exact pin and token',()=>{
   assert.equal(parsePairing(prefix+'10.0.0.1'+suffix+'x',true),null);
 });
 test('version labels cannot leak across disconnects',()=>{
-  const device={...EMPTY_GATEWAY,connected:true, firmware:'0.8.2-beta.7',protocol:'V1',relayVersion:'0.8.2'};
+  const device={...EMPTY_GATEWAY,connected:true, firmware:'0.8.2',protocol:'V1',relayVersion:'0.8.2'};
   const frame={revision:1,access:'idle',appVersion:'test',relay:{phase:'connected',device}} as const;
   const state=phoneState(frame);
   assert.equal(state.appVersion,'test');

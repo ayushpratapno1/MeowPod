@@ -1,4 +1,5 @@
 """Phone relay regression using synthetic playback and a loopback TLS endpoint."""
+from dataclasses import replace
 import argparse
 import asyncio
 import base64
@@ -70,7 +71,9 @@ class PhoneTests(unittest.TestCase):
         cache = ThumbnailCache()
         m = decode_media(track(cover=cover()), cache)
         self.assertEqual(len(m.art[2]), 51200)
-        self.assertEqual(m.current(m.anchor + 2), 14000)
+        # Use an exact clock origin so floating-point truncation cannot lose 1 ms.
+        timed = replace(m, anchor=100.0)
+        self.assertEqual(timed.current(102.0), 14000)
         self.assertEqual(decode_media(track(playing=False), cache).art[0], 0)
         self.assertEqual(decode_media(track(duration=0, title="🎧"*256), cache).duration, 0)
 
@@ -238,8 +241,8 @@ class PairingTests(unittest.TestCase):
         self.assertIsNone(firmware_version(link))
         link.request.assert_not_called()
         link.features = FEATURE_FIRMWARE_INFO
-        link.request.return_value = "FW 0.8.2-beta.7"
-        self.assertEqual(firmware_version(link), "0.8.2-beta.7")
+        link.request.return_value = "FW 0.8.2"
+        self.assertEqual(firmware_version(link), "0.8.2")
         link.request.assert_called_once_with(Cmd.FIRMWARE_INFO)
         link.request.return_value = "FW invalid label"
         with self.assertRaises(ProtocolError):

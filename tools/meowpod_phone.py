@@ -23,7 +23,7 @@ from meowpod_gateway import Gateway, PhotoCommand, GatewayState, display_command
 from meowpod_serial import MAX_DURATION
 from meowpod_windows import FALLBACK_ART, Latest, Media, ThumbnailCache, service_for
 
-RELAY_VERSION = "0.8.2-beta.7"
+RELAY_VERSION = "0.8.2"
 PORT = 8766
 PRIVATE = tuple(map(ipaddress.ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 

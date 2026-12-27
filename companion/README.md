@@ -1,4 +1,4 @@
-# MeowPod companion · V0.8.1 stable and V0.8.2 beta
+# MeowPod companion · V0.8.2 release verification
 
 **Android phone** · [Install the test APK and check live playback](ANDROID.md).
 

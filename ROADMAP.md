@@ -2,7 +2,7 @@
 
 [V0.8.1 stable](CHANGELOG.md) · [Getting started and commands](README.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**Current status** — V0.8.1 remains stable. The maintainer confirmed the Phase 6 fixes. Phase 7 beta adds QR pairing, app and device versions and signing support. Owner provisioning and on-device verification remain open.
+**Current status** — The maintainer confirmed Phase 7 on Build 61. V0.8.2 is undergoing final verification on beta. Merge and release require approval.
 
 ## Product direction and scope
 
@@ -99,7 +99,7 @@ The beta now supports temporary still images. Full Unicode remains an open decis
 
 | Target | Achievement | Status |
 | --- | --- | --- |
-| V0.8.2 | Personalization and Android improvements | Phase 7 · validation pending |
+| V0.8.2 | Personalization and Android improvements | Final verification |
 | V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Planned; hardware required |
 | V0.9.1 | Portable power, controls and enclosure | Planned; physical validation required |
 | V1.0 | Complete portable MeowPod release | Planned |
@@ -139,7 +139,8 @@ See [Android setup](companion/ANDROID.md#phase-7). No paid distribution service 
 - [x] QR and manual pairing with private address validation and confirmation.
 - [x] Installed app version and build number, negotiated firmware report, protocol and phone relay versions.
 - [x] Persistent signing setup, build numbering and certificate verification.
-- [ ] Provision the owner key and verify two consecutive signed installs, retained settings, QR scan and manual fallback on Android.
+- [x] Provisioned the owner key and verified Build 61 signing.
+- [ ] Verify the in-place upgrade from Build 61, retained settings and the new version labels.
 
 #### V0.8.2 release checks
 
@@ -202,4 +203,4 @@ See [Android setup](companion/ANDROID.md#phase-7). No paid distribution service 
 4. Track actual measured performance and explicit validation gaps. Simulator, compile and mock results are not substitutes for Android or real hardware tests.
 5. At each milestone: finish acceptance checklist, resolve reproducible regressions, update the roadmap and README commands, record evidence in testing docs, then create a stable release only after approval using the [release checklist](docs/README.md#release-checklist).
 
-**Next step** — Validate Phase 7 on the phone and Wokwi before deciding on a release.
+**Next step** — Review final checks and the Android upgrade before approving the merge and tag.

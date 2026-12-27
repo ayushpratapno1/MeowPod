@@ -1,6 +1,6 @@
 {
   "name": "meowpod-companion",
-  "version": "0.8.2-beta.7",
+  "version": "0.8.2",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.3",
