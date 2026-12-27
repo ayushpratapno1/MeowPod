@@ -10,8 +10,8 @@ type Reader = {
   adjustPhoto: (id: string) => Promise<string | null>;
   discardPhoto: (id: string) => void;
   pickPhoto: () => Promise<string | null>;
-  photo: (action: PhotoAction, pixels: string) => Promise<void>;
-  read: (revision: number) => Promise<string>;
+  photo: (action: PhotoAction, id: string) => Promise<void>;
+  read: (revision: number, lastPhoto:string) => Promise<string>;
   settings: () => Promise<void>;
   connect: (code: string, retry: boolean) => Promise<void>;
   disconnect: () => Promise<void>;
@@ -39,7 +39,7 @@ export function useGateway(autoReconnect: boolean) {
       if (running || disposed || AppState.currentState !== 'active') return;
       running = true;
       try {
-        const raw = await native.read(latest.current.revision);
+        const raw = await native.read(latest.current.revision, latest.current.confirmedPhoto?.id ?? '');
         if (!disposed) {
           latest.current = phoneState(JSON.parse(raw), latest.current);
           setPhone(latest.current);
@@ -70,7 +70,7 @@ export function useGateway(autoReconnect: boolean) {
     phone: { ...phone,
       adjustPhoto: (id:string) => reader?.adjustPhoto(id),
       pickPhoto: reader?.pickPhoto ? () => reader.pickPhoto() : null,
-      photo: (action:PhotoAction, pixels='') => perform(reader?.photo(action, pixels)),
+      photo: (action:PhotoAction, id='') => perform(reader?.photo(action, id)),
       settings: () => perform(reader?.settings()) },
     connect: (code:string) => perform(reader?.connect(code.trim(), autoReconnect)),
     disconnect: () => perform(reader?.disconnect()),

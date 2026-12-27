@@ -44,15 +44,17 @@ While paired, the app sends the current title, artist, player package, timeline,
 
 Use the Phase 6 beta APK on Android 9 or later, the matching phone relay with Python 3.12 and the Phase 4 color firmware. Exit the serial prompt with `quit` before starting the relay. Pair as above. No additional firmware build is needed if the serial photo tests already passed.
 
-1. Open **Customize → Custom image → Choose photo**. Select one still JPEG or PNG up to 24 MP and 32 MiB. Check portrait orientation and transparent edges. In the touch editor, check Fit and Fill, pinch to zoom and drag to position. Tap **Use frame** to review the final pixels locally. Cancelling the picker keeps the earlier preview.
+1. Open **Customize → Custom image → Choose photo**. Select one still JPEG or PNG up to 24 MP and 32 MiB. Check portrait orientation and transparent edges. In the touch editor, pinch to zoom and drag to position. Tap **Use frame** to review the final pixels locally. Cancelling the picker keeps the earlier preview.
 2. Tap **Upload to Pod**. Only the selected 120 × 140 RGB565 frame (33,600 bytes) goes to the laptop. Wait for **Photo displayed**. Wokwi may take tens of seconds. Album artwork and new playback changes can wait while the serial transfer runs.
-3. Switch between Cats, Music and Image using Home and the simulator button. The app reports Image mode without downloading the picture. Compare the Pod to the local preview before choosing another photo.
+3. Switch between Cats, Music and Image using Home and the simulator button. Home shows the last confirmed frame in Image mode. Customize labels it separately from new drafts. Check that accepting unchanged pixels leaves Already on Pod disabled. Change the crop to enable replacement.
 4. Replace the photo, cancel midway and check the earlier image is still available. Cancellation after verification cannot undo a committed photo. Disconnect midway and reconnect. Confirm there is no automatic upload.
 5. Replace successfully, clear the photo and confirm Show image disappears. Upload again and restart Wokwi. The Pod should start without a photo. Discard preview removes only the local selection.
 
+The app keeps a confirmed thumbnail in memory for this connection. Clearing the photo or losing the connection forgets it. If the Pod already has an image from another session, Home reports Image on Pod without guessing the picture.
+
 ### Photo framing
 
-Phase 6 lets you pinch to zoom in or out, then drag the image inside the fixed preview. For example, select Fill and drag a subject near the left edge into view. Reset restores the selected preset. Use **Adjust framing** to reopen the accepted crop. Cancel or Back leaves the previous preview intact. Only an explicit upload changes the Pod.
+Phase 6 lets you pinch to zoom in or out, then drag the image inside the fixed preview. Zoom in and drag a subject near the left edge into view. Reset restores the centered full image. Use **Adjust framing** to reopen the accepted crop. Cancel or Back leaves the previous preview intact. Only an explicit upload changes the Pod.
 
 ## Planned Android changes
 

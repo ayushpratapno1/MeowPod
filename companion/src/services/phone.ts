@@ -14,9 +14,15 @@ type NativeTrack = {
   source: string; title: string; artist: string; duration: number;
   position: number; playing: boolean; cover?: string | null;
 };
+export type PhotoFrame = {id:string; pixels:string; preview:string};
+export function matchesPod(draft?:PhotoFrame | null, confirmed?:PhotoFrame | null) {
+  return !!draft && !!confirmed && draft.pixels === confirmed.pixels;
+}
+
 type Frame = {
+  photo?: PhotoFrame;
   revision: number; access: Access; media?: NativeTrack | null;
-  relay?: { phase?: GatewayPhase; pending?: string; percent?: number; result?: string; error?: string;
+  relay?: { photoId?: string; phase?: GatewayPhase; pending?: string; percent?: number; result?: string; error?: string;
     device?: unknown; revision?: number };
 };
 
@@ -28,7 +34,7 @@ export function providerName(source: string) {
   return source;
 }
 
-export function phoneState(frame: Frame, previous?: { revision: number; media: MediaSnapshot | null }) {
+export function phoneState(frame: Frame, previous?: { confirmedPhoto?:PhotoFrame | null; revision: number; media: MediaSnapshot | null }) {
   const track = frame.access === 'active' && frame.media;
   let media: MediaSnapshot | null = null;
   if (track) {
@@ -50,7 +56,12 @@ export function phoneState(frame: Frame, previous?: { revision: number; media: M
       snapshot.device = {...snapshot.device, metadataAck:false, artwork:EMPTY_GATEWAY.artwork, displayed:false};
     }
   }
+  // Reuse a preview only while the same upload is confirmed on this connection.
+  const id = snapshot?.device.hasPhoto ? relay?.photoId : undefined;
+  const confirmedPhoto = id && frame.photo?.id === id ? frame.photo
+    : id && previous?.confirmedPhoto?.id === id ? previous.confirmedPhoto : null;
   return {
+    confirmedPhoto,
     revision: frame.revision, media, access: frame.access, player: track ? providerName(track.source) : '',
     phase, snapshot, error: relay?.error ?? '', result: relay?.result ?? '',
     percent: Math.max(0, Math.min(100, relay?.percent ?? 0)),

@@ -126,9 +126,10 @@ Milestones may be split into smaller beta or patch versions after testing. Do no
 
 The Android editor keeps the preview fixed at the Pod’s 240 × 280 aspect ratio. The photo moves inside the frame.
 
-- [x] Start with Fit or Fill. Pinch out or in to enlarge or shrink the image around the fingers. Drag with one finger to choose any portion, including off-center subjects.
-- [x] Preserve proportions and the chosen framing until the user resets it, changes preset or chooses another photo. Keep Fit borders black. Keep gestures in a separate editor and return to the scrolling page when done.
+- [x] Start with the full photo centered. Pinch out or in to enlarge or shrink the image around the fingers. Drag with one finger to choose any portion, including off-center subjects.
+- [x] Preserve proportions and the chosen framing until the user resets it or chooses another photo. Keep borders black. Keep gestures in a separate editor and return to the scrolling page when done.
 - [x] Generate the final 120 × 140 RGB565 frame from the oriented source using the selected crop. Upload only on confirmation. Preserve the existing one-photo RAM limit, progress, cancellation and display verification.
+- [x] Compare final pixels to prevent repeat uploads and keep the uploaded preview separate from drafts on Home and Customize.
 - [ ] Compare the preview with Wokwi using portrait, landscape, rotated and transparent images. Check zoom limits, edge framing, reset and replacement. [Interaction details](docs/companion-ui.md#touch-framing).
 
 #### Phase 7 · Pairing and Android updates

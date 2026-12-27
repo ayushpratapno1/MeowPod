@@ -30,24 +30,40 @@ internal fun decodePhoto(resolver: ContentResolver, uri: Uri): Bitmap {
   }
 }
 
-internal fun renderPhoto(input: Bitmap, crop: Framing): JSONObject {
+// Same sampled, RGB565-quantized pixels in the editor, review PNG and serial payload.
+internal class PhotoRaster {
   val frame = Bitmap.createBitmap(120, 140, Bitmap.Config.ARGB_8888)
-  try {
+  private val canvas = Canvas(frame)
+  private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+  private val destination = RectF()
+  private val pixels = IntArray(120 * 140)
+
+  fun draw(input: Bitmap, crop: Framing, raw: ByteArray? = null) {
     frame.eraseColor(Color.BLACK)
-    Canvas(frame).drawBitmap(input, null, RectF(crop.left, crop.top, crop.right, crop.bottom), Paint(Paint.FILTER_BITMAP_FLAG))
-    val pixels = IntArray(120 * 140)
+    destination.set(crop.left, crop.top, crop.right, crop.bottom)
+    canvas.drawBitmap(input, null, destination, paint)
     frame.getPixels(pixels, 0, 120, 0, 0, 120, 140)
-    val raw = ByteArray(pixels.size * 2)
     for ((i, rgb) in pixels.withIndex()) {
       val r = Color.red(rgb) shr 3
       val g = Color.green(rgb) shr 2
       val b = Color.blue(rgb) shr 3
       val value = (r shl 11) or (g shl 5) or b
-      raw[2*i] = value.toByte()
-      raw[2*i+1] = (value shr 8).toByte()
+      if (raw != null) {
+        raw[2*i] = value.toByte()
+        raw[2*i+1] = (value shr 8).toByte()
+      }
       pixels[i] = Color.rgb(r*255/31, g*255/63, b*255/31)
     }
     frame.setPixels(pixels, 0, 120, 0, 0, 120, 140)
+  }
+}
+
+internal fun renderPhoto(input: Bitmap, crop: Framing): JSONObject {
+  val raster = PhotoRaster()
+  val frame = raster.frame
+  try {
+    val raw = ByteArray(120 * 140 * 2)
+    raster.draw(input, crop, raw)
     val png = ByteArrayOutputStream()
     check(frame.compress(Bitmap.CompressFormat.PNG, 100, png))
     return JSONObject().put("pixels", Base64.encodeToString(raw, Base64.NO_WRAP))

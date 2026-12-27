@@ -15,7 +15,8 @@ Phase 6 is ready for device testing. Phase 7 is planned. The JVM checks in `comp
 | Phase | Exercise | Expected result |
 | --- | --- | --- |
 | 6 | Pinch in and out, then drag each corner into view with a marked test photo. Repeat with portrait, landscape, rotated and transparent sources. | The Pod shows the chosen region without stretching or a second center crop. |
-| 6 | Reset both presets, accept the frame, reopen it, cancel edits, check page scrolling, cancel a replacement and restart the Pod. | Presets recover, scrolling works, cancellation before commit retains the old photo and reboot clears it. |
+| 6 | Reset to the whole image, accept the frame, reopen it, cancel edits, check page scrolling, cancel a replacement and restart the Pod. | The full photo returns, scrolling works, cancellation before commit retains the old photo and reboot clears it. |
+| 6 | Accept an unchanged crop, then change it and cancel a replacement. Compare Home with Customize. | Identical pixels cannot upload again. Home keeps the confirmed image until a new upload succeeds. |
 | 7 | Scan a current relay QR, deny camera access, use manual pairing, then try malformed and previous-session codes. | Only valid confirmed sessions share media. Rejected scans expose no credentials. |
 | 7 | Compare package metadata with Settings. Connect, disconnect and reconnect to firmware with missing version data. | Home and Diagnostics distinguish the build, firmware, relay and protocol. No stale version appears. |
 | 7 | Check package ID, signer fingerprint and increasing build number. Set a favorite and theme in build A, then install B in place. | Android accepts the update and retains both preferences. Record the one-time disposable-key migration separately. |

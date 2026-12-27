@@ -39,6 +39,9 @@ internal class PhoneRelay(private val handler: Handler) {
   private var delay = 1000L
   private var phase = "disconnected"
   private var pending = ""
+  private var uploading: JSONObject? = null
+  @Volatile var confirmedPhoto: JSONObject? = null
+    private set
   private var percent = 0
   private var result = ""
   private var device: JSONObject? = null
@@ -54,6 +57,7 @@ internal class PhoneRelay(private val handler: Handler) {
       put("phase", phase)
       put("pending", pending)
       put("percent", percent)
+      put("photoId", confirmedPhoto?.optString("id"))
       put("result", result)
       put("error", error)
       put("device", device)
@@ -75,6 +79,8 @@ internal class PhoneRelay(private val handler: Handler) {
     socket = null
     pending = ""
     result = ""
+    uploading = null
+    confirmedPhoto = null
     device = null
     confirmedRevision = -1
     if (transient && retry && code != null && Phone.listener != null) {
@@ -166,7 +172,7 @@ internal class PhoneRelay(private val handler: Handler) {
       sendCommand("set_cat", "cat", cat)
   }
 
-  fun photo(action: String, pixels: String) {
+  fun photo(action: String, frame: JSONObject?) {
     if (action == "cancel" && pending == "upload") {
       if (socket?.send(JSONObject().put("type","cancel_photo").put("id",serial).toString()) != true)
         return lost(true)
@@ -175,7 +181,10 @@ internal class PhoneRelay(private val handler: Handler) {
       return
     }
     if (device?.optBoolean("canPhoto") != true || pending.isNotEmpty()) return
+    val pixels = frame?.optString("pixels").orEmpty()
     if (action == "upload" && pixels.length == 44800) {
+      if (pixels == confirmedPhoto?.optString("pixels")) return
+      uploading = frame
       percent = 0
       sendCommand("photo", "pixels", pixels, action)
     } else if (action in listOf("show", "clear") && device?.optBoolean("hasPhoto") == true) {
@@ -207,8 +216,11 @@ internal class PhoneRelay(private val handler: Handler) {
         val next = data.getJSONObject("device")
         if (device?.optInt("generation") != next.optInt("generation")) {
           pending = ""
+          uploading = null
+          confirmedPhoto = null
           result = ""
         }
+        if (!next.optBoolean("hasPhoto") || !next.optBoolean("connected")) confirmedPhoto = null
         device = next
         confirmedRevision = data.getLong("revision")
       }
@@ -217,6 +229,20 @@ internal class PhoneRelay(private val handler: Handler) {
       }
       "result" -> if (pending.isNotEmpty() && data.getInt("id") == serial) {
         val ok = data.getBoolean("ok")
+        if (pending == "upload" || pending == "cancelling") {
+          if (ok) {
+            confirmedPhoto = uploading
+            device = device?.let { JSONObject(it.toString()).put("hasPhoto", true)
+              .put("imageVisible", true).put("mode", JSONObject.NULL) }
+          } else if (!data.optBoolean("cancelled")) {
+            // An unconfirmed commit may have changed what is visible.
+            confirmedPhoto = null
+          }
+          uploading = null
+        } else if (pending == "clear" && ok) {
+          confirmedPhoto = null
+          device = device?.let { JSONObject(it.toString()).put("hasPhoto", false).put("imageVisible", false) }
+        }
         result = when (pending) {
           "upload", "cancelling" -> when {
             ok -> "Photo displayed."

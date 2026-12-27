@@ -41,7 +41,7 @@ internal object Phone {
 }
 
 class MeowMediaModule : Module() {
-  private data class Selection(val source: Bitmap, val crop: Framing, val id: String)
+  private data class Selection(val source: Bitmap, val crop: Framing, val id: String, val output: JSONObject)
   @Volatile private var selection: Selection? = null
 
   private fun framePhoto(activity: Activity, source: Bitmap, crop: Framing, promise: Promise) {
@@ -56,9 +56,9 @@ class MeowMediaModule : Module() {
             kotlin.concurrent.thread(name = "MeowPod frame") {
               try {
                 val id = java.util.UUID.randomUUID().toString()
-                val result = renderPhoto(source, crop).put("id", id).toString()
-                selection = Selection(source, crop, id)
-                promise.resolve(result)
+                val result = renderPhoto(source, crop).put("id", id)
+                selection = Selection(source, crop, id, result)
+                promise.resolve(result.toString())
               } catch (_: Exception) {
                 promise.reject("PHOTO", "Cannot render photo", null)
               }
@@ -136,8 +136,9 @@ class MeowMediaModule : Module() {
       }
     }
 
-    AsyncFunction("photo") { action: String, pixels: String ->
-      Phone.worker.post { Phone.relay.photo(action, pixels) }
+    AsyncFunction("photo") { action: String, id: String ->
+      val output = if (action == "upload") requireNotNull(selection?.takeIf { it.id == id }).output else null
+      Phone.worker.post { Phone.relay.photo(action, output) }
       Unit
     }
 
@@ -146,7 +147,7 @@ class MeowMediaModule : Module() {
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    AsyncFunction("read") { lastRevision: Double ->
+    AsyncFunction("read") { lastRevision: Double, lastPhoto: String ->
       val allowed = Phone.hasAccess(context())
       val connected = allowed && Phone.listener != null
       val frame = Phone.frame
@@ -161,7 +162,11 @@ class MeowMediaModule : Module() {
         put("revision", frame.revision)
         if (connected) {
           put("media", frame.track?.json(lastRevision.toLong() != frame.revision) ?: JSONObject.NULL)
-          put("relay", Phone.relay.snapshot)
+          val state = Phone.relay.snapshot
+          put("relay", state)
+          val photo = Phone.relay.confirmedPhoto
+          if (photo != null && photo.optString("id") != lastPhoto &&
+              photo.optString("id") == state.optString("photoId")) put("photo", photo)
         }
       }.toString()
     }

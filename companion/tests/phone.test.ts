@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { phoneState, providerName } from '../src/services/phone.ts';
+import { matchesPod, phoneState, providerName } from '../src/services/phone.ts';
 import { EMPTY_GATEWAY } from '../src/services/gateway.ts';
 
 const media = { title:'Track', artist:'A', source:'com.amazon.mp3', duration:180000,
@@ -66,4 +66,24 @@ test('image mode, progress and photo availability follow the paired Pod', () => 
   assert.equal(lost.snapshot?.device.canPhoto,false);
   assert.equal(lost.snapshot?.device.hasPhoto,false);
   assert.equal(lost.snapshot?.device.imageVisible,false);
+});
+
+test('only a matching confirmed upload appears and identical pixels cannot replace it', () => {
+  const photo = {id:'a', pixels:'red', preview:'first'};
+  const relay = {phase:'connected', photoId:'a',
+    device:{...EMPTY_GATEWAY, connected:true, hasPhoto:true, imageVisible:true}} as const;
+  const first = phoneState({...frame,photo,relay});
+  assert.equal(first.confirmedPhoto,photo);
+  assert.ok(matchesPod({...photo,id:'adjusted'},first.confirmedPhoto));
+  const draft = {id:'b',pixels:'blue',preview:'new'};
+  assert.ok(!matchesPod(draft,first.confirmedPhoto));
+  const pending = phoneState({...frame,relay:{...relay,pending:'upload'},photo:draft},first);
+  assert.equal(pending.confirmedPhoto,photo);
+  const cancelled = phoneState({...frame,relay},pending);
+  assert.equal(cancelled.confirmedPhoto,photo);
+  const next = phoneState({...frame,relay:{...relay,photoId:'b'},photo:draft},cancelled);
+  assert.equal(next.confirmedPhoto,draft);
+  assert.equal(phoneState({...frame,relay},next).confirmedPhoto,null);
+  assert.equal(phoneState({...frame,relay:{...relay,device:{...relay.device,hasPhoto:false}}},first).confirmedPhoto,null);
+  assert.equal(phoneState(frame,first).confirmedPhoto,null);
 });

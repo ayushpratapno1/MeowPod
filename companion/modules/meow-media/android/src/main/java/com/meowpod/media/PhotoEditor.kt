@@ -20,7 +20,7 @@ private class CropView(activity: Activity, val source: Bitmap, val crop: Framing
     color = LAVENDER
   }
   private val frame = RectF()
-  private val photo = RectF()
+  private val output = PhotoRaster()
   private var unit = 1f
   private var lastX = 0f
   private var lastY = 0f
@@ -33,14 +33,8 @@ private class CropView(activity: Activity, val source: Bitmap, val crop: Framing
   }
 
   override fun onDraw(canvas: Canvas) {
-    canvas.save()
-    canvas.clipRect(frame)
-    canvas.drawColor(Color.BLACK)
-    canvas.translate(frame.left, frame.top)
-    canvas.scale(unit, unit)
-    photo.set(crop.left, crop.top, crop.right, crop.bottom)
-    canvas.drawBitmap(source, null, photo, brush)
-    canvas.restore()
+    output.draw(source, crop)
+    canvas.drawBitmap(output.frame, null, frame, brush)
     canvas.drawRect(frame, border)
   }
 
@@ -96,30 +90,16 @@ internal fun editPhoto(activity: Activity, source: Bitmap, crop: Framing, done: 
     addView(button, LinearLayout.LayoutParams(0, -2, 1f))
     return button
   }
-  val presets = row()
-  fun refresh() {
-    heading.text = "Frame photo · ${crop.percent}%"
-    view.invalidate()
-    for (i in 0..1) {
-      val selected = (i == 1) == crop.presetFill
-      (presets.getChildAt(i) as Button).apply {
-        isSelected = selected
-        setTextColor(if (selected) LAVENDER else Color.WHITE)
-      }
-    }
-  }
-  presets.action("Fit") { crop.reset(false); refresh() }
-  presets.action("Fill") { crop.reset(true); refresh() }
-  presets.action("Reset") { crop.reset(); refresh() }
+  view.onScale = { heading.text = "Frame photo · ${crop.percent}%" }
+  view.onScale()
   var accepted = false
   val actions = row()
   actions.action("Cancel") { dialog.cancel() }
+  actions.action("Reset") { crop.reset(); view.invalidate(); view.onScale() }
   actions.action("Use frame") { accepted = true; dialog.dismiss() }.apply {
     setBackgroundColor(LAVENDER)
     setTextColor(INK)
   }
-  view.onScale = { heading.text = "Frame photo · ${crop.percent}%" }
-  refresh()
   panel.setOnApplyWindowInsetsListener { v, insets ->
     v.setPadding(pad, pad + insets.systemWindowInsetTop, pad, pad + insets.systemWindowInsetBottom)
     insets

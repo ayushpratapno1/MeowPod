@@ -4,8 +4,6 @@ package com.meowpod.media
 internal class Framing(private val width: Int, private val height: Int) {
   private val fit = minOf(120f / width, 140f / height)
   private val fill = maxOf(120f / width, 140f / height)
-  var presetFill = false
-    private set
   var scale = fit
     private set
   var left = (120f - width * fit) / 2
@@ -17,15 +15,13 @@ internal class Framing(private val width: Int, private val height: Int) {
   val percent get() = (scale / fit * 100 + .5f).toInt()
 
   fun copy() = Framing(width, height).also {
-    it.presetFill = presetFill
     it.scale = scale
     it.left = left
     it.top = top
   }
 
-  fun reset(useFill: Boolean = presetFill) {
-    presetFill = useFill
-    scale = if (useFill) fill else fit
+  fun reset() {
+    scale = fit
     left = (120f - width * scale) / 2
     top = (140f - height * scale) / 2
   }
