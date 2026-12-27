@@ -44,8 +44,12 @@ void handlePacket(const MeowLink::Packet& p){
  case Capabilities:{
   if(n){err("LENGTH");return;}
   char caps[96];
-  snprintf(caps,sizeof(caps),"CAPS 1 %u %u %lu 160 160",unsigned(MAX_PAYLOAD),unsigned(maxArtworkWindow()),static_cast<unsigned long>(FeaturePacked|FeatureRice|FeatureResume|FeatureStats|FeatureDisplayed|FeatureView|FeatureState|FeatureCat|FeaturePhoto));
+  snprintf(caps,sizeof(caps),"CAPS 1 %u %u %lu 160 160",unsigned(MAX_PAYLOAD),unsigned(maxArtworkWindow()),static_cast<unsigned long>(FeaturePacked|FeatureRice|FeatureResume|FeatureStats|FeatureDisplayed|FeatureView|FeatureState|FeatureCat|FeaturePhoto|FeatureFirmwareInfo));
   ok(caps);return;
+ }
+ case FirmwareInfo:{
+  if(n){err("LENGTH");return;}
+  ok("FW 0.8.2-beta.7");return;
  }
  case LinkStats:{
   if(n){err("LENGTH");return;}

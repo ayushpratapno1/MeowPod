@@ -23,6 +23,7 @@ from meowpod_gateway import Gateway, PhotoCommand, GatewayState, display_command
 from meowpod_serial import MAX_DURATION
 from meowpod_windows import FALLBACK_ART, Latest, Media, ThumbnailCache, service_for
 
+RELAY_VERSION = "0.8.2-beta.7"
 PORT = 8766
 PRIVATE = tuple(map(ipaddress.ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 
@@ -115,6 +116,7 @@ class PhoneGateway(Gateway):
         try:
             while True:
                 state = self.state.snapshot(self.latest.get() if self.revision >= 0 else None)
+                state["relayVersion"] = RELAY_VERSION
                 # Avoid disclosing host exception details.
                 state["error"] = "" if state["connected"] else "Waiting for MeowLink"
                 await ws.send(json.dumps({"type": "status", "device": state, "revision": self.revision}))
@@ -183,6 +185,48 @@ class PhoneGateway(Gateway):
                                   **({"cancelled": True} if reason == "Cancelled" else {})}))
 
 
+def pairing_image(code):
+    import qrcode
+    qr = qrcode.QRCode(box_size=7, border=4, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    qr.add_data("MEOWPOD:1:" + code)
+    return qr.make_image(fill_color="black", back_color="white").get_image().convert("RGB")
+
+
+async def show_pairing(code, manual=False):
+    # Keep credentials in memory. No PNG, browser, clipboard or public URL.
+    if not manual:
+        root = None
+        try:
+            import tkinter as tk
+            from PIL import ImageTk
+            root = tk.Tk()
+            root.title("MeowPod · Private pairing")
+            root.resizable(False, False)
+            tk.Label(root, text="Scan in MeowPod · " + code.split("/")[0], pady=10).pack()
+            image = ImageTk.PhotoImage(pairing_image(code), master=root)
+            tk.Label(root, image=image).pack()
+            tk.Label(root, text="Keep this code private. Close after pairing.", pady=10).pack()
+            closed = asyncio.Event()
+            root.protocol("WM_DELETE_WINDOW", closed.set)
+            while not closed.is_set():
+                root.update()
+                await asyncio.sleep(.05)
+            return
+        except (ImportError, RuntimeError, OSError):
+            pass
+        except Exception as exc:
+            if type(exc).__name__ != "TclError":
+                raise
+        finally:
+            if root is not None:
+                root.destroy()
+    import sys
+    if sys.stdout.isatty():
+        print("Private manual pairing string (do not share or log): " + code, flush=True)
+    else:
+        print("Use an interactive terminal for manual pairing.", flush=True)
+
+
 async def run(args):
     context, pin, _ = server_tls(args.bind)
     token = secrets.token_urlsafe(24)
@@ -191,10 +235,11 @@ async def run(args):
     async with serve(gateway.handle, str(args.bind), PORT, ssl=context, origins=[None],
                      max_size=110000, max_queue=2, compression=None, open_timeout=5,
                      ping_interval=10, ping_timeout=10, close_timeout=3):
-        print(f"Private pairing string (do not share or log): {args.bind}/{pin}/{token}", flush=True)
+        print("MeowPod relay", RELAY_VERSION, "· Scan QR in the app. Use --manual for text pairing.", flush=True)
         worker = threading.Thread(target=serial_worker, args=(args, latest, stop, state), daemon=True)
         worker.start()
         try:
+            await show_pairing(f"{args.bind}/{pin}/{token}", args.manual)
             await asyncio.Future()
         finally:
             stop.set()
@@ -203,6 +248,7 @@ async def run(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manual", action="store_true", help="Show private pairing text instead of a QR window")
     parser.add_argument("--bind", required=True, type=private_address, help="Laptop private Wi-Fi IPv4")
     parser.add_argument("--window", type=int, choices=(1, 2, 4), default=2)
     parser.set_defaults(port="rfc2217://localhost:4000", verbose=False)

@@ -1,3 +1,4 @@
+import { Versions } from '../components/Versions';
 import { useRouter } from 'expo-router';
 import { View, Pressable } from 'react-native';
 import { ArrowLeft, Check, FlaskConical } from 'lucide-react-native';
@@ -20,6 +21,7 @@ export default function Diagnostics() {
       <Txt kind="heading">Connection status</Txt>
       <Status label={`Gateway: ${gateway.phase}`}/>
       <Status label={gateway.snapshot?.device.connected?'MeowLink handshake verified':'MeowLink not connected'} tone={gateway.snapshot?.device.connected?'success':'muted'}/>
+      <Versions/>
       {gateway.snapshot&&<>
         <Txt kind="small">Artwork window: {gateway.snapshot.device.window??'—'}</Txt>
         <Txt kind="small">Pod mode: {gateway.snapshot.device.imageVisible?'Image':gateway.snapshot.device.mode??'Unknown'}</Txt>

@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'com.meowpod.media'
-version = '0.8.1'
+version = '0.8.2-beta.7'
 
 android {
   namespace "com.meowpod.media"
@@ -12,5 +12,6 @@ android {
 
 dependencies {
   implementation 'com.facebook.react:react-android'
+  implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
   implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 }

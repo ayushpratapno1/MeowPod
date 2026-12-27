@@ -10,7 +10,7 @@ The Android report covers the feature overall. Individual interruption and reboo
 
 ## Planned Android checks
 
-Phase 6 is ready for device testing. Phase 7 is planned. The JVM checks in `companion/tests/FramingTest.kt` cover focal zoom, limits, edge bounds, reset and independent edit copies. Compile together with `Framing.kt` and run the resulting main function. They do not exercise Android touch dispatch.
+Phase 6 fixes were confirmed by the maintainer. Phase 7 is awaiting device checks. The JVM checks in `companion/tests/FramingTest.kt` cover focal zoom, limits, edge bounds, reset and independent edit copies. Compile together with `Framing.kt` and run the resulting main function. They do not exercise Android touch dispatch.
 
 | Phase | Exercise | Expected result |
 | --- | --- | --- |

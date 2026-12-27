@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 import secrets
+import re
 import struct
 import sys
 import threading
@@ -16,7 +17,7 @@ from PIL import Image
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
-from meowpod_serial import FEATURE_PHOTO, upload_photo, Cmd, FEATURE_VIEW, FEATURE_STATE, FEATURE_CAT, CATS, parse_display, Link, ProtocolError, SERVICES, Session
+from meowpod_serial import FEATURE_FIRMWARE_INFO, FEATURE_PHOTO, upload_photo, Cmd, FEATURE_VIEW, FEATURE_STATE, FEATURE_CAT, CATS, parse_display, Link, ProtocolError, SERVICES, Session
 from meowpod_windows import Latest, Mirror, WindowsSource, observe
 
 PORT = 8765
@@ -49,6 +50,7 @@ class GatewayState:
     """Thread-safe latest acknowledgments; no queued media or speculative device view."""
     def __init__(self):
         self.lock = threading.RLock()
+        self.firmware = None
         self.connected = False
         self.error = "Waiting for MeowLink"
         self.revision = self.cat = None
@@ -62,9 +64,10 @@ class GatewayState:
         self.generation = 0
         self.source_status = "waiting"
 
-    def link_status(self, connected, error="", window=None, can_set_cat=False, can_photo=False):
+    def link_status(self, connected, error="", window=None, can_set_cat=False, can_photo=False, firmware=None):
         with self.lock:
             self.generation += 1
+            self.firmware = firmware if connected else None
             self.can_photo = connected and can_photo
             self.has_photo = False
             self.can_set_cat = connected and can_set_cat
@@ -156,6 +159,7 @@ class GatewayState:
             art_matches = bool(self.connected and media and self.track == media.track_id
                                and self.art == media.art[0])
             return {
+                "firmware": self.firmware, "protocol": "V1" if self.connected else None,
                 "connected": self.connected, "error": self.error,
                 "canSetCat": self.can_set_cat, "cat": self.cat, "displayRevision": self.revision,
                 # Phase 3 clients only accept cats/music/null. Do not mislabel a photo.
@@ -248,6 +252,15 @@ class GatewayMirror(Mirror):
             self.gateway.window = self.link.window
 
 
+def firmware_version(link):
+    if not link.features & FEATURE_FIRMWARE_INFO:
+        return None
+    reply = link.request(Cmd.FIRMWARE_INFO)
+    if not re.fullmatch(r"FW [0-9][0-9A-Za-z.+-]{0,31}", reply):
+        raise ProtocolError("Invalid firmware version")
+    return reply[3:]
+
+
 def serial_worker(args, latest, stop, state, make_link=GatewayLink):
     delay = 1
     with (args.log_file.open("a", encoding="utf-8") if args.verbose else io.StringIO()) as log:
@@ -264,7 +277,8 @@ def serial_worker(args, latest, stop, state, make_link=GatewayLink):
                 reports = bool(link.features & FEATURE_STATE)
                 state.link_status(True, window=link.window,
                                   can_set_cat=bool(reports and link.features & FEATURE_CAT),
-                                  can_photo=bool(reports and link.features & FEATURE_PHOTO))
+                                  can_photo=bool(reports and link.features & FEATURE_PHOTO),
+                                  firmware=firmware_version(link))
                 if reports:
                     state.observe_display(session.display())
                 print("MeowPod connected.", flush=True)

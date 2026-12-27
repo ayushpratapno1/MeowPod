@@ -20,6 +20,7 @@ export function matchesPod(draft?:PhotoFrame | null, confirmed?:PhotoFrame | nul
 }
 
 type Frame = {
+  appVersion?: string;
   photo?: PhotoFrame;
   revision: number; access: Access; media?: NativeTrack | null;
   relay?: { photoId?: string; phase?: GatewayPhase; pending?: string; percent?: number; result?: string; error?: string;
@@ -61,7 +62,7 @@ export function phoneState(frame: Frame, previous?: { confirmedPhoto?:PhotoFrame
   const confirmedPhoto = id && frame.photo?.id === id ? frame.photo
     : id && previous?.confirmedPhoto?.id === id ? previous.confirmedPhoto : null;
   return {
-    confirmedPhoto,
+    appVersion:frame.appVersion, confirmedPhoto,
     revision: frame.revision, media, access: frame.access, player: track ? providerName(track.source) : '',
     phase, snapshot, error: relay?.error ?? '', result: relay?.result ?? '',
     percent: Math.max(0, Math.min(100, relay?.percent ?? 0)),

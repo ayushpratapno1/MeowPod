@@ -1,0 +1,35 @@
+"""Sign a clean Gradle APK using only the configured beta identity."""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+src = Path("android/app/build/outputs/apk/release/app-release-unsigned.apk")
+tool = Path(os.environ["ANDROID_HOME"]) / "build-tools/37.0.0/apksigner"
+config = json.loads(Path("app.json").read_text())["expo"]
+secret = os.environ.pop("MEOWPOD_BETA_SIGNING", "")
+if not secret:
+    raise SystemExit("Missing MEOWPOD_BETA_SIGNING. Run tools/setup_signing.py on the owner's laptop.")
+bundle = json.loads(secret)
+out = Path("dist-apk")
+out.mkdir(exist_ok=True)
+name = f"MeowPod-{config['version']}-{config['android']['versionCode']}.apk"
+with tempfile.TemporaryDirectory() as tmp:
+    store = Path(tmp) / "beta.p12"
+    store.write_bytes(base64.b64decode(bundle["store"], validate=True))
+    apk = Path(tmp) / name
+    subprocess.run([tool, "sign", "--ks", store, "--ks-type", "PKCS12", "--ks-key-alias", "meowpod",
+                    "--ks-pass", "env:MEOW_PASS", "--out", apk, src],
+                   env={**os.environ, "MEOW_PASS": bundle["password"]}, check=True)
+    report = subprocess.check_output([tool, "verify", "--verbose", "--print-certs", apk], text=True)
+    expected = "Signer #1 certificate SHA-256 digest: " + bundle["fingerprint"]
+    if expected not in report.splitlines():
+        raise SystemExit("Signing certificate mismatch")
+    print(expected)
+    digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+    (out / name).write_bytes(apk.read_bytes())
+    (out / (name + ".sha256")).write_text(f"{digest}  {name}\n")
+    print(digest, name)

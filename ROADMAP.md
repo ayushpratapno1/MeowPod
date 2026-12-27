@@ -2,7 +2,7 @@
 
 [V0.8.1 stable](CHANGELOG.md) · [Getting started and commands](README.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**Current status** — V0.8.1 is the latest stable release. The maintainer tested V0.8.2 Phase 5 on Android with Wokwi and reported no issues. [Test record](docs/testing.md#phase-5-validation) · [Remaining work](#active-roadmap). Phase 6 is implemented on beta and awaits Android and Wokwi checks. Phase 7 remains planned.
+**Current status** — V0.8.1 remains stable. The maintainer confirmed the Phase 6 fixes. Phase 7 beta adds QR pairing, app and device versions and signing support. Owner provisioning and on-device verification remain open.
 
 ## Product direction and scope
 
@@ -99,7 +99,7 @@ The beta now supports temporary still images. Full Unicode remains an open decis
 
 | Target | Achievement | Status |
 | --- | --- | --- |
-| V0.8.2 | Photo framing, pairing and Android updates | Phase 6 awaiting device tests |
+| V0.8.2 | Personalization and Android improvements | Phase 7 · validation pending |
 | V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Planned; hardware required |
 | V0.9.1 | Portable power, controls and enclosure | Planned; physical validation required |
 | V1.0 | Complete portable MeowPod release | Planned |
@@ -134,11 +134,12 @@ The Android editor keeps the preview fixed at the Pod’s 240 × 280 aspect rati
 
 #### Phase 7 · Pairing and Android updates
 
-Planned. The existing private pairing string and disposable test builds remain in use today.
+See [Android setup](companion/ANDROID.md#phase-7). No paid distribution service is required.
 
-- [ ] **QR pairing** — Have `tools/meowpod_phone.py` display a QR code for its current session. Scan it in Android, confirm the laptop and connect over the existing authenticated relay. Keep manual entry as a fallback. Test permission denial, invalid codes and relay restarts.
-- [ ] **Version information** — Refresh Home, Settings and Diagnostics. Show the installed app version, build number and channel, connected firmware version, MeowLink protocol and relay version where available. Distinguish the V0.7 regression baseline from the running firmware. Show unavailable values honestly.
-- [ ] **In-place APK updates** — Keep the package ID, use a protected long-lived signing key and increase the Android build number with each distributed update. Verify that two successive signed builds install over one another and retain preferences. Document the one-time transition from disposable builds. [Signing and migration](companion/ANDROID.md#android-update-plan).
+- [x] QR and manual pairing with private address validation and confirmation.
+- [x] Installed app version and build number, negotiated firmware report, protocol and phone relay versions.
+- [x] Persistent signing setup, build numbering and certificate verification.
+- [ ] Provision the owner key and verify two consecutive signed installs, retained settings, QR scan and manual fallback on Android.
 
 #### V0.8.2 release checks
 
@@ -201,4 +202,4 @@ Planned. The existing private pairing string and disposable test builds remain i
 4. Track actual measured performance and explicit validation gaps. Simulator, compile and mock results are not substitutes for Android or real hardware tests.
 5. At each milestone: finish acceptance checklist, resolve reproducible regressions, update the roadmap and README commands, record evidence in testing docs, then create a stable release only after approval using the [release checklist](docs/README.md#release-checklist).
 
-**Next decision** — Verify Phase 6 on Android and Wokwi before starting Phase 7. V0.8.2 remains in beta until validation and release approval.
+**Next step** — Validate Phase 7 on the phone and Wokwi before deciding on a release.

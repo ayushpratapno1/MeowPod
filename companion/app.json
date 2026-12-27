@@ -2,7 +2,7 @@
   "expo": {
     "name": "MeowPod",
     "slug": "meowpod",
-    "version": "0.8.1",
+    "version": "0.8.2-beta.7",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -11,7 +11,7 @@
       "bundleIdentifier": "com.meowpod.companion"
     },
     "android": {
-      "versionCode": 801,
+      "versionCode": 802000,
       "allowBackup": false,
       "blockedPermissions": ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.SYSTEM_ALERT_WINDOW"],
       "predictiveBackGestureEnabled": false,

@@ -1,3 +1,4 @@
+import { Versions } from '../components/Versions';
 import { useRouter } from 'expo-router';
 import { View, useWindowDimensions } from 'react-native';
 import { Cat, Music2, Cpu, FlaskConical, ArrowRight, ImagePlus, Radio, CircleHelp } from 'lucide-react-native';
@@ -24,7 +25,7 @@ export default function Home() {
         <Divider/>
         <View style={{gap:7}}>
           <Row style={{justifyContent:'space-between'}}><Txt kind="small" tone="muted">Connection</Txt><Txt kind="label">{device.demo?'Local demo':linked?'Wokwi · serial':gateway.phase==='connected'?'Gateway only':'None'}</Txt></Row>
-          <Row style={{justifyContent:'space-between'}}><Txt kind="small" tone="muted">Firmware baseline</Txt><Txt kind="label">V0.7</Txt></Row>
+          <Versions compact/>
         </View>
         <Button label={device.demo?'Exit demo':gateway.phase==='connected'?'Connection details':gateway.phone?'Music access & pairing':'Set up connection'} icon={device.demo?undefined:ArrowRight} onPress={device.demo?leaveDemo:()=>router.navigate('/connection')}/>
         {!device.demo && gateway.phase==='disconnected' && <Button label="Try the demo" icon={FlaskConical} variant="secondary" onPress={enterDemo}/>}

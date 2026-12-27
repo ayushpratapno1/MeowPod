@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased — V0.8.2 beta through Phase 6
+## Unreleased — V0.8.2 beta through Phase 7
+
+- Added private QR pairing with manual fallback, runtime versions and owner-provisioned APK signing. Two-build update validation remains pending.
 
 - Phase 6 follow-up removes Fit and Fill from Android, blocks duplicate uploads and shows the confirmed photo on Home and Customize.
 - Phase 6 adds pinch zoom, panning, full-image reset and local crop review before upload. Device testing is pending.

@@ -1,17 +1,17 @@
 # MeowPod Android companion
 
-V0.8.1 is stable. The V0.8.2 Phase 6 beta adds remote cat selection and a [temporary photo](#temporary-photo). Its APK still carries version `0.8.1` and build `801`. Use the workflow run and commit to identify the build. [Phase 5 test record](../docs/testing.md#phase-5-validation).
+The Phase 7 beta is `0.8.2-beta.7`. V0.8.1 remains stable. See [first-time signing](#android-update-plan) before downloading a build.
 
 Start with **phone only**. You can use the demo and view Android playback without Expo Go, Metro, Wokwi, a laptop or a streaming account connected to MeowPod. See [device testing](../docs/testing.md#android-companion). The existing [web companion](README.md) stays available.
 
 ## Install the test APK
 
 1. Sign in to GitHub. Open [MeowPod CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml), find a successful **beta** run with the **Android test APK** job and download its MeowPod-Android artifact. Extract the ZIP. Artifacts expire after 14 days.
-2. The archive contains the ARM phone APK and a SHA-256 checksum. Compare the checksum with the value printed by the build job. On Windows, run `certutil -hashfile MeowPod-0.8.1-beta.apk SHA256`.
+2. Compare the APK checksum with the workflow log using `certutil -hashfile <filename> SHA256` (replace the entire placeholder). Confirm the signer fingerprint in the log matches your backup.
 3. Transfer the APK to your phone if needed. Open it from Files and approve installation only if you trust this build. Revoke any temporary install permission afterwards. Leave Play Protect enabled.
 4. Launch **MeowPod**. Try the demo before granting access. Check the cats, progress animation, themes and navigation. Exit demo.
 
-Each run uses a disposable signing key. To replace a previous test build signed with another key, uninstall that test copy first. This deletes its local preferences. The package is `com.meowpod.companion`. Keep this build separate from any production distribution.
+The first permanent build requires a one-time uninstall of any prior test APK signed by a disposable key. Record your settings first. Thereafter use the same signer and a newer build number. Leave Play Protect on.
 
 ## Read Android playback
 
@@ -33,8 +33,8 @@ python -m pip install -r tools/requirements-v0.8.1-phone.txt
 python tools/meowpod_phone.py --bind 192.168.1.23
 ```
 
-3. Transfer the complete private pairing string directly to your phone. It includes the IPv4 address, temporary TLS certificate fingerprint and access token. Keep it out of screenshots, chat, cloud clipboards and logs. The relay accepts one authenticated client on TCP 8766. Do not forward this port or expose it to the internet.
-4. Open **Music access & pairing**. Paste the string, choose **Pair and share music**, then check for **MeowLink verified**. Wi-Fi client isolation or a firewall may block pairing. A fresh relay process prints a new code.
+3. A private QR window opens on the laptop. Keep TCP 8766 private. Close the window after pairing. Never post the code or put it in a recording.
+4. Open **Music access & pairing → Scan QR code**. Check the laptop address, tap **Pair and share** and wait for **MeowLink verified**. Restarting the relay invalidates the previous code.
 5. Check **Music** for artwork and device acknowledgements. On Home, switch between Cats and Music. With V0.8.2 state reporting, Home follows the device mode and selected cat, including button changes. Earlier firmware provides only mode acknowledgements. Use [Customize](#remote-cat-selection) to apply a cat.
 6. Select **Disconnect laptop** to end sharing. Stop the relay with Ctrl+C. The previous track can remain visible on the simulator. Stop Wokwi as well to clear the display.
 
@@ -42,7 +42,7 @@ While paired, the app sends the current title, artist, player package, timeline,
 
 ## Temporary photo
 
-Use the Phase 6 beta APK on Android 9 or later, the matching phone relay with Python 3.12 and the Phase 4 color firmware. Exit the serial prompt with `quit` before starting the relay. Pair as above. No additional firmware build is needed if the serial photo tests already passed.
+Use the current beta APK on Android 9 or later for photos. Use the matching relay and color firmware. Quit the serial tester before pairing.
 
 1. Open **Customize → Custom image → Choose photo**. Select one still JPEG or PNG up to 24 MP and 32 MiB. Check portrait orientation and transparent edges. In the touch editor, pinch to zoom and drag to position. Tap **Use frame** to review the final pixels locally. Cancelling the picker keeps the earlier preview.
 2. Tap **Upload to Pod**. Only the selected 120 × 140 RGB565 frame (33,600 bytes) goes to the laptop. Wait for **Photo displayed**. Wokwi may take tens of seconds. Album artwork and new playback changes can wait while the serial transfer runs.
@@ -56,23 +56,36 @@ The app keeps a confirmed thumbnail in memory for this connection. Clearing the 
 
 Phase 6 lets you pinch to zoom in or out, then drag the image inside the fixed preview. Zoom in and drag a subject near the left edge into view. Reset restores the centered full image. Use **Adjust framing** to reopen the accepted crop. Cancel or Back leaves the previous preview intact. Only an explicit upload changes the Pod.
 
-## Planned Android changes
+## Phase 7
 
-Phase 7 remains on the [roadmap](../ROADMAP.md#active-roadmap). Pairing still uses the private string.
+Rebuild `color_sim` after pulling beta to enable firmware version reporting. Older compatible builds can still pair.
 
 ### QR pairing
 
-In Phase 7 the laptop relay will display a private QR code when it starts. Open **Music access & pairing**, choose **Scan QR**, grant camera access when prompted and scan the code on your laptop. Confirm the laptop before sharing. Manual entry remains available if the camera is unavailable or permission is denied. After restarting the relay, use its new code. Treat the QR image like the private string and keep it out of logs, screenshots and chat.
+The relay displays a QR code locally via Tkinter. The Android Google Code Scanner uses Play services and may need an initial module download. MeowPod requests no camera permission. If the scanner or window is unavailable, restart the relay with `--manual` in an interactive terminal, paste the new private string and confirm the address. Both paths use the same pinned TLS connection. Never share pairing codes.
 
 ### Version details
 
-Phase 7 will read the app version and build from the installed package. Home and Settings should distinguish the connected firmware from the V0.7 test baseline. Diagnostics should list the negotiated MeowLink protocol and relay version separately. Show **Not reported** for missing values and **Disconnected** when the link closes.
+Settings and Diagnostics read the installed Android version and build number. The relay reports its own version. MeowLink V1 queries firmware command 25 only when feature bit 512 is present. Missing values show **Not reported**. A closed connection clears the device version.
 
 ### Android update plan
 
-Today each test run creates a disposable key. Moving to the first build signed with the new long-lived key will require uninstalling an incompatible test build once. Record your theme and favorite first. Uninstalling clears local preferences.
+On your trusted Windows laptop install Python 3.12 and the [GitHub CLI](https://cli.github.com/). Use a GitHub account with administrator access to this repository. Review the beta workflow before provisioning.
 
-For Phase 7, retain `com.meowpod.companion`, reuse the same signing certificate and increment `versionCode` for each distributed build. Keep the private keystore and passwords in protected signing infrastructure with a secure recovery backup. Exclude them from the APK, source tree, logs and published artifacts. If signing credentials are missing, stop the update build instead of generating a replacement identity.
+```bat
+cd C:\MeowPod
+git switch beta
+git pull --ff-only origin beta
+python -m pip install -r tools/requirements-v0.8.1-phone.txt
+gh auth login
+python tools/setup_signing.py --build
+```
+
+The script checks for an existing secret and refuses to replace it. On first setup enter a unique backup password of 16 or more characters at the hidden prompt. Back up `%USERPROFILE%\.meowpod\beta.p12` securely outside the repository and save the password separately. If you signed a previous permanent build, restore that exact backup first. Losing it can break future updates.
+
+Compare the displayed certificate fingerprint with your records. After you type YES the script sends a separately encrypted copy with its own random password through GitHub CLI to the repository Actions secret `MEOWPOD_BETA_SIGNING`. Treat workflow write access as access to the signer. Keep the original password and keystore private. The script requests a beta build. If dispatch fails after setup, run MeowPod CI manually on beta without replacing the secret.
+
+Each beta workflow builds the release unsigned, then signs and verifies it with Android build tools. The app ID stays `com.meowpod.companion`. The build number is 802000 + 100 × workflow run number + attempt. Always distribute a newer run. No secret means a compile-only push with no APK, and a manually requested signing run fails. No disposable key fallback.
 
 Before announcing in-place updates, install two consecutive signed builds on the same phone and verify that settings survive. Android references cover [app signing](https://developer.android.com/studio/publish/app-signing) and [versioning](https://developer.android.com/studio/publish/versioning).
 

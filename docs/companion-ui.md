@@ -2,7 +2,7 @@
 
 [Roadmap](../ROADMAP.md) · [Current firmware architecture](architecture.md) · [V0.7 baseline](v0.7-windows-bridge.md)
 
-**Current beta** — The [Android app](../companion/ANDROID.md) supports demo, read-only playback, simulator pairing, cat selection and one temporary photo. The [web companion](../companion/README.md) uses the Windows gateway. Touch framing is in the Phase 6 beta. QR pairing remains planned.
+**Current beta** — The [Android app](../companion/ANDROID.md) supports demo, read-only playback, simulator pairing, cat selection and one temporary photo. The [web companion](../companion/README.md) uses the Windows gateway. Touch framing is in the Phase 6 beta. QR pairing is available on Android.
 
 ## Design system
 
@@ -86,7 +86,7 @@ Phase 6 opens a separate Android editor. Keep the preview at 6:7 and clip the im
 
 ### Pairing and build information
 
-Phase 7 proposal. Offer Scan QR and manual entry together. Request the camera only after a scan action, stop it on exit and show the laptop address before confirming sharing. Provide recoverable errors for expired sessions and unreadable codes. See the [Android plan](../companion/ANDROID.md#planned-android-changes) for version labels and update behavior.
+Scan QR code opens Google Code Scanner. Keep manual entry available, confirm the laptop IP and recover from unrecognized codes without logging the payload.
 
 ## Screen 4 — Settings: connection and preferences
 

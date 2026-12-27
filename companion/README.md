@@ -132,7 +132,7 @@ Requires Playwright/Chromium as installed above. This checks pairing, device han
 
 ## Scope and next steps
 
-Phase 6 adds [touch framing](ANDROID.md#photo-framing) for one temporary photo via the phone relay. The [planned changes](ANDROID.md#planned-android-changes) cover QR pairing, version details and signed Android updates. The browser continues to use the local Windows gateway.
+The Android beta supports [touch framing](ANDROID.md#photo-framing) and [QR pairing, version details and persistent signing](ANDROID.md#phase-7). The web companion retains its Windows gateway.
 
 The Python gateway is the sole owner of the simulated MeowLink serial port, using the existing Windows source and transfer recovery. The browser distinguishes source metadata/cover, track ACK, artwork verified/cached, and observed display events; verified artwork need not be visible. V0.7 firmware cannot report physical mode or cat button changes. Local demo is independent. The maintainer completed live Windows and Wokwi testing.
 

@@ -146,9 +146,21 @@ jobs:
           npm run typecheck
           npm run lint
           npm test
-      - name: Build standalone beta with a temporary signing key
+      - name: Build unsigned Android package
         run: bash scripts/build-apk.sh
+      - name: Sign and verify beta
+        id: signing
+        env:
+          MEOWPOD_BETA_SIGNING: ${{ secrets.MEOWPOD_BETA_SIGNING }}
+        run: |
+          if [[ -z "$MEOWPOD_BETA_SIGNING" && "$GITHUB_EVENT_NAME" == push ]]; then
+            echo "::warning::Compile check only. Configure MEOWPOD_BETA_SIGNING before requesting a signed build."
+            exit 0
+          fi
+          python3 scripts/sign-apk.py
+          echo "signed=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.signed == 'true'
         with:
           name: MeowPod-Android-${{ github.run_number }}-${{ github.run_attempt }}
           path: |

@@ -1,3 +1,4 @@
+import { Versions } from '../components/Versions';
 import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { Wifi, Activity, Moon, Sun, Monitor, ArrowRight } from 'lucide-react-native';
@@ -35,8 +36,7 @@ export default function Settings() {
     </Card>
     <Card>
       <Txt kind="heading">About & diagnostics</Txt>
-      <Row style={{justifyContent:'space-between'}}><Txt tone="muted" kind="small">App version</Txt><Txt kind="label">0.8.1 · beta</Txt></Row>
-      <Row style={{justifyContent:'space-between'}}><Txt tone="muted" kind="small">Firmware baseline</Txt><Txt kind="label">V0.7 (baseline only)</Txt></Row>
+      <Versions/>
       <Divider/>
       <Button label="Diagnostics" icon={Activity} variant="secondary" onPress={()=>router.navigate('/diagnostics')}/>
       {gateway.phase==='disconnected'&&<Button label={device.demo?'Exit demo':'Start demo'} variant="ghost" onPress={device.demo?leaveDemo:enterDemo}/>}

@@ -1,6 +1,9 @@
 package com.meowpod.media
 
 import android.app.Activity
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import android.graphics.Bitmap
 import expo.modules.kotlin.Promise
 import android.app.NotificationManager
@@ -75,8 +78,30 @@ class MeowMediaModule : Module() {
   private val pickerCode = 5281
   private fun context() = requireNotNull(appContext.reactContext).applicationContext
 
+  private val versionLabel by lazy {
+    val ctx = context()
+    val pkg = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+    val build = if (Build.VERSION.SDK_INT >= 28) pkg.longVersionCode else pkg.versionCode.toLong()
+    "${pkg.versionName} · $build"
+  }
+
   override fun definition() = ModuleDefinition {
     Name("MeowMedia")
+
+    AsyncFunction("scanPairing") { promise: Promise ->
+      val activity = requireNotNull(appContext.currentActivity)
+      activity.runOnUiThread {
+        try {
+          val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+          GmsBarcodeScanning.getClient(activity, options).startScan()
+            .addOnSuccessListener { code -> promise.resolve(code.rawValue.orEmpty()) }
+            .addOnCanceledListener { promise.resolve() }
+            .addOnFailureListener { promise.reject("SCAN", "Scanner unavailable", null) }
+        } catch (_: Exception) {
+          promise.reject("SCAN", "Scanner unavailable", null)
+        }
+      }
+    }
 
     AsyncFunction("adjustPhoto") { id: String, promise: Promise ->
       val current = requireNotNull(selection)
@@ -158,6 +183,7 @@ class MeowMediaModule : Module() {
         else -> "active"
       }
       JSONObject().apply {
+        put("appVersion", versionLabel)
         put("access", status)
         put("revision", frame.revision)
         if (connected) {

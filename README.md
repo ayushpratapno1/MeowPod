@@ -10,11 +10,11 @@ V0.8 and V0.8.1 are complete. V0.8.1 remains the stable release. The V0.8.2 beta
 
 On the paired Android app, open **Customize → Custom image → Choose photo**. Pinch and drag, then select **Use frame**. Review the result before uploading. Use **Show image** to return to it from Cats or Music. Clearing the photo or restarting the Pod removes it. See the [photo guide](companion/ANDROID.md#temporary-photo).
 
-The [active roadmap](ROADMAP.md#active-roadmap) tracks Phase 6 testing and reserves QR pairing, version information and consistent APK signing for Phase 7. Current builds still use manual pairing and disposable keys.
+Phase 7 adds [QR pairing, live version details and signed Android updates](companion/ANDROID.md#phase-7). The owner must [set up signing](companion/ANDROID.md#android-update-plan) once before downloading an update.
 
 ## Android companion
 
-[Install and pair the Android app](companion/ANDROID.md) or review the [test results](docs/testing.md#android-companion). Try Demo first. For live music, exit Demo and enable notification access under **Music access & pairing**. The app reads playback on the phone without a laptop. CI builds use temporary test keys.
+[Install and pair the Android app](companion/ANDROID.md) or review the [test results](docs/testing.md#android-companion). Try Demo first. For live music, exit Demo and enable notification access under **Music access & pairing**. The app reads playback on the phone without a laptop. Use the matching beta relay and color firmware for version reporting.
 
 To mirror the phone to Wokwi, start the color simulator and stop other serial clients. On trusted private Wi-Fi, run these commands from the repository root. Replace the example address with the laptop’s Wi-Fi IPv4 address from `ipconfig`.
 
@@ -23,7 +23,7 @@ python -m pip install -r tools/requirements-v0.8.1-phone.txt
 python tools/meowpod_phone.py --bind 192.168.1.23
 ```
 
-Enter the private pairing string in the app and select **Pair and share music**. Keep Wokwi visible during artwork uploads. BLE and physical ST7789 validation remain future work.
+Open **Music access & pairing → Scan QR code**, scan the laptop window and confirm its IP. For text pairing add `--manual` to the relay command. Keep Wokwi visible during uploads. BLE and physical ST7789 validation remain future work.
 
 ## Windows and web companion
 

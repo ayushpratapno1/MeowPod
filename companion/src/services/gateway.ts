@@ -3,6 +3,7 @@ import type { CatId, MediaSnapshot, ViewMode } from '../types/model.ts';
 export const GATEWAY_URL = 'ws://127.0.0.1:8765';
 export type GatewayPhase = 'disconnected' | 'connecting' | 'connected' | 'retrying';
 export type GatewayDevice = {
+  firmware?: string; protocol?: string; relayVersion?: string;
   canPhoto?: boolean; hasPhoto?: boolean; imageVisible?: boolean;
   canSetCat?: boolean; cat?: CatId | null; displayRevision?: number | null;
   connected: boolean; error: string; mode: ViewMode | null; generation: number;
@@ -45,7 +46,10 @@ export function parseSnapshot(value: unknown, previous: GatewaySnapshot | null):
   const revision = d.displayRevision ?? null;
   if ((cat !== null && cat !== 'scuba' && cat !== 'banana' && cat !== 'happy') ||
       (revision !== null && !uint(revision)) || (cat === null) !== (revision === null)) return null;
+  const version = (x:unknown) => typeof x==='string' && /^[a-zA-Z0-9.+-]{1,32}$/.test(x) ? x : undefined;
   const device: GatewayDevice = { canSetCat:d.connected && cat !== null && d.canSetCat === true, cat:d.connected?cat:null, displayRevision:d.connected?revision:null,
+    firmware:d.connected?version(d.firmware):undefined, protocol:d.connected?version(d.protocol):undefined,
+    relayVersion:version(d.relayVersion),
     canPhoto:d.connected && d.canPhoto === true, hasPhoto:d.connected && d.hasPhoto === true,
     imageVisible:d.connected && d.imageVisible === true,
     connected:d.connected, error:d.error, mode:d.connected?d.mode:null,

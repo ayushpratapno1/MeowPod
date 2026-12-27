@@ -221,3 +221,26 @@ class PhoneSocketTests(unittest.IsolatedAsyncioTestCase):
                     await ws.recv()
                 self.assertEqual(self.latest.get().title, "New")
             await asyncio.sleep(.05)
+
+
+class PairingTests(unittest.TestCase):
+    def test_private_qr(self):
+        from meowpod_phone import pairing_image
+        code = "192.168.1.20/" + "a"*43 + "/" + "b"*32
+        image = pairing_image(code)
+        self.assertEqual(image.width, image.height)
+        self.assertEqual(image.getpixel((0, 0)), (255, 255, 255))
+
+    def test_firmware_negotiation(self):
+        from meowpod_gateway import firmware_version
+        from meowpod_serial import FEATURE_FIRMWARE_INFO, Cmd, ProtocolError
+        link = Mock(features=0)
+        self.assertIsNone(firmware_version(link))
+        link.request.assert_not_called()
+        link.features = FEATURE_FIRMWARE_INFO
+        link.request.return_value = "FW 0.8.2-beta.7"
+        self.assertEqual(firmware_version(link), "0.8.2-beta.7")
+        link.request.assert_called_once_with(Cmd.FIRMWARE_INFO)
+        link.request.return_value = "FW invalid label"
+        with self.assertRaises(ProtocolError):
+            firmware_version(link)

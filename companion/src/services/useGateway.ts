@@ -7,6 +7,7 @@ import { phoneState } from './phone';
 
 type PhotoAction = 'upload' | 'show' | 'clear' | 'cancel';
 type Reader = {
+  scanPairing: () => Promise<string | null>;
   adjustPhoto: (id: string) => Promise<string | null>;
   discardPhoto: (id: string) => void;
   pickPhoto: () => Promise<string | null>;
@@ -68,6 +69,7 @@ export function useGateway(autoReconnect: boolean) {
   return {
     ...phone, error: error || phone.error, supported:!!reader,
     phone: { ...phone,
+      scanPairing: reader?.scanPairing ? () => reader.scanPairing() : null,
       adjustPhoto: (id:string) => reader?.adjustPhoto(id),
       pickPhoto: reader?.pickPhoto ? () => reader.pickPhoto() : null,
       photo: (action:PhotoAction, id='') => perform(reader?.photo(action, id)),
