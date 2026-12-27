@@ -3,6 +3,7 @@ package com.meowpod.media
 import android.app.Activity
 import android.app.Dialog
 import android.graphics.*
+import android.view.Gravity
 import android.view.View
 import android.view.MotionEvent
 import android.widget.*
