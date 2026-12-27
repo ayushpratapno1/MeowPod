@@ -1,6 +1,6 @@
 # MeowPod Android companion
 
-V0.8.1 is stable. The V0.8.2 Phase 5 beta adds remote cat selection and a [temporary photo](#temporary-photo). Its APK still carries version `0.8.1` and build `801`. Use the workflow run and commit to identify the build. [Phase 5 test record](../docs/testing.md#phase-5-validation).
+V0.8.1 is stable. The V0.8.2 Phase 6 beta adds remote cat selection and a [temporary photo](#temporary-photo). Its APK still carries version `0.8.1` and build `801`. Use the workflow run and commit to identify the build. [Phase 5 test record](../docs/testing.md#phase-5-validation).
 
 Start with **phone only**. You can use the demo and view Android playback without Expo Go, Metro, Wokwi, a laptop or a streaming account connected to MeowPod. See [device testing](../docs/testing.md#android-companion). The existing [web companion](README.md) stays available.
 
@@ -42,21 +42,21 @@ While paired, the app sends the current title, artist, player package, timeline,
 
 ## Temporary photo
 
-Use the Phase 5 beta APK on Android 9 or later, the matching phone relay with Python 3.12 and the Phase 4 color firmware. Exit the serial prompt with `quit` before starting the relay. Pair as above. No additional firmware build is needed if the serial photo tests already passed.
+Use the Phase 6 beta APK on Android 9 or later, the matching phone relay with Python 3.12 and the Phase 4 color firmware. Exit the serial prompt with `quit` before starting the relay. Pair as above. No additional firmware build is needed if the serial photo tests already passed.
 
-1. Open **Customize → Custom image → Choose photo**. Select one still JPEG or PNG up to 24 MP and 32 MiB. Check portrait orientation and transparent edges. Preview both Fit and Fill. Cancelling the picker keeps the earlier preview.
+1. Open **Customize → Custom image → Choose photo**. Select one still JPEG or PNG up to 24 MP and 32 MiB. Check portrait orientation and transparent edges. In the touch editor, check Fit and Fill, pinch to zoom and drag to position. Tap **Use frame** to review the final pixels locally. Cancelling the picker keeps the earlier preview.
 2. Tap **Upload to Pod**. Only the selected 120 × 140 RGB565 frame (33,600 bytes) goes to the laptop. Wait for **Photo displayed**. Wokwi may take tens of seconds. Album artwork and new playback changes can wait while the serial transfer runs.
 3. Switch between Cats, Music and Image using Home and the simulator button. The app reports Image mode without downloading the picture. Compare the Pod to the local preview before choosing another photo.
 4. Replace the photo, cancel midway and check the earlier image is still available. Cancellation after verification cannot undo a committed photo. Disconnect midway and reconnect. Confirm there is no automatic upload.
 5. Replace successfully, clear the photo and confirm Show image disappears. Upload again and restart Wokwi. The Pod should start without a photo. Discard preview removes only the local selection.
 
-## Planned Android changes
-
-These features are on the [V0.8.2 roadmap](../ROADMAP.md#active-roadmap). Phase 5 uses automatic Fit and Fill and manual pairing.
-
 ### Photo framing
 
-Phase 6 will let you pinch to zoom in or out, then drag the image inside the fixed preview. For example, select Fill and drag a subject near the left edge into view. Reset restores the selected preset. Only an explicit upload changes the Pod.
+Phase 6 lets you pinch to zoom in or out, then drag the image inside the fixed preview. For example, select Fill and drag a subject near the left edge into view. Reset restores the selected preset. Use **Adjust framing** to reopen the accepted crop. Cancel or Back leaves the previous preview intact. Only an explicit upload changes the Pod.
+
+## Planned Android changes
+
+Phase 7 remains on the [roadmap](../ROADMAP.md#active-roadmap). Pairing still uses the private string.
 
 ### QR pairing
 

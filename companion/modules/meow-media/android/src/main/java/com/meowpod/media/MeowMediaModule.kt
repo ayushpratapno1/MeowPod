@@ -1,6 +1,7 @@
 package com.meowpod.media
 
 import android.app.Activity
+import android.graphics.Bitmap
 import expo.modules.kotlin.Promise
 import android.app.NotificationManager
 import android.content.ComponentName
@@ -40,12 +41,55 @@ internal object Phone {
 }
 
 class MeowMediaModule : Module() {
+  private data class Selection(val source: Bitmap, val crop: Framing, val id: String)
+  @Volatile private var selection: Selection? = null
+
+  private fun framePhoto(activity: Activity, source: Bitmap, crop: Framing, promise: Promise) {
+    activity.runOnUiThread {
+      if (activity.isFinishing || activity.isDestroyed) {
+        promise.resolve()
+      } else try {
+        editPhoto(activity, source, crop) { accepted ->
+          if (!accepted) {
+            promise.resolve()
+          } else {
+            kotlin.concurrent.thread(name = "MeowPod frame") {
+              try {
+                val id = java.util.UUID.randomUUID().toString()
+                val result = renderPhoto(source, crop).put("id", id).toString()
+                selection = Selection(source, crop, id)
+                promise.resolve(result)
+              } catch (_: Exception) {
+                promise.reject("PHOTO", "Cannot render photo", null)
+              }
+            }
+          }
+        }
+      } catch (_: Exception) {
+        promise.reject("PHOTO", "Cannot open photo editor", null)
+      }
+    }
+  }
+
   private var picker: Promise? = null
   private val pickerCode = 5281
   private fun context() = requireNotNull(appContext.reactContext).applicationContext
 
   override fun definition() = ModuleDefinition {
     Name("MeowMedia")
+
+    AsyncFunction("adjustPhoto") { id: String, promise: Promise ->
+      val current = requireNotNull(selection)
+      require(current.id == id)
+      framePhoto(requireNotNull(appContext.currentActivity), current.source, current.crop.copy(), promise)
+    }
+
+    Function("discardPhoto") { id: String ->
+      if (selection?.id == id) selection = null
+      Unit
+    }
+
+    OnDestroy { selection = null }
 
     AsyncFunction("pickPhoto") { promise: Promise ->
       val activity = requireNotNull(appContext.currentActivity)
@@ -80,7 +124,8 @@ class MeowMediaModule : Module() {
           val resolver = activity.applicationContext.contentResolver
           kotlin.concurrent.thread(name = "MeowPod photo") {
             try {
-              promise.resolve(preparePhoto(resolver, uri))
+              val source = decodePhoto(resolver, uri)
+              framePhoto(activity, source, Framing(source.width, source.height), promise)
             } catch (_: Exception) {
               promise.reject("PHOTO", "Cannot read image", null)
             } catch (_: OutOfMemoryError) {

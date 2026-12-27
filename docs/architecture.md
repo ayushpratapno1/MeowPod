@@ -8,9 +8,9 @@ The Android listener observes active media sessions after the user grants notifi
 
 The Android picker produces Fit and Fill previews locally. On upload, the phone sends the chosen 120 × 140 RGB565 frame (33,600 bytes) over the paired connection. The serial worker transfers it separately from album art and checks the active photo ID and display completion. The firmware scales it to 240 × 280. Only one verified photo is selectable. A staging buffer protects it during replacement. See the [wire format](v0.8.2-photo-transfer.md#wire-format).
 
-## Planned changes
+## Phase 6 framing and Phase 7 plans
 
-Phase 6 changes how Android composes the frame before transmission. The photo dimensions and serial commands stay the same.
+Phase 6 changes how Android composes the frame before transmission. The editor holds a sampled, oriented bitmap in memory (longest edge up to 2048 pixels). Both canvases use the same crop coordinates. Use frame creates a quantized preview and its corresponding RGB565 payload. The photo dimensions and serial commands stay the same.
 
 Phase 7 will encode the current relay address, certificate fingerprint and session token in a versioned QR payload. Validate the format and private address locally, then use the same pinned TLS and authentication checks as manual pairing. Reject arbitrary links and stale credentials. Keep the QR and token out of telemetry and stored images. Relay restarts generate fresh pairing data.
 

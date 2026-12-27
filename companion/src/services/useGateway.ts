@@ -7,6 +7,8 @@ import { phoneState } from './phone';
 
 type PhotoAction = 'upload' | 'show' | 'clear' | 'cancel';
 type Reader = {
+  adjustPhoto: (id: string) => Promise<string | null>;
+  discardPhoto: (id: string) => void;
   pickPhoto: () => Promise<string | null>;
   photo: (action: PhotoAction, pixels: string) => Promise<void>;
   read: (revision: number) => Promise<string>;
@@ -19,6 +21,7 @@ type Reader = {
 };
 const android = Platform.OS === 'android';
 const reader = android ? requireOptionalNativeModule<Reader>('MeowMedia') : null;
+export function discardPhoto(id:string) { reader?.discardPhoto(id); }
 const unavailable = phoneState({ access:'unavailable', revision:-1 });
 
 export function useGateway(autoReconnect: boolean) {
@@ -64,7 +67,9 @@ export function useGateway(autoReconnect: boolean) {
   }
   return {
     ...phone, error: error || phone.error, supported:!!reader,
-    phone: { ...phone, pickPhoto: reader?.pickPhoto ? () => reader.pickPhoto() : null,
+    phone: { ...phone,
+      adjustPhoto: (id:string) => reader?.adjustPhoto(id),
+      pickPhoto: reader?.pickPhoto ? () => reader.pickPhoto() : null,
       photo: (action:PhotoAction, pixels='') => perform(reader?.photo(action, pixels)),
       settings: () => perform(reader?.settings()) },
     connect: (code:string) => perform(reader?.connect(code.trim(), autoReconnect)),

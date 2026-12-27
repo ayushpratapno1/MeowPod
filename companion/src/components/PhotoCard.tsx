@@ -1,32 +1,35 @@
-import { useState } from 'react';
+import { discardPhoto } from "../services/useGateway";
+import { useEffect, useState } from 'react';
 import { Alert, Image, Platform, View } from 'react-native';
 import { ImagePlus } from 'lucide-react-native';
 import { useApp } from '../store/context';
-import { Button, Card, Choice, Row, Txt } from './ui';
+import { Button, Card, Row, Txt } from './ui';
 
-type Frames = Record<'fit' | 'fill', {pixels:string; preview:string}>;
+type Frame = {id:string; pixels:string; preview:string};
 
 export function PhotoCard() {
   const { gateway, colors, device } = useApp();
   const { phone, pending } = gateway;
   const pod = gateway.snapshot?.device;
-  const [frames, setFrames] = useState<Frames | null>(null);
-  const [style, setStyle] = useState<keyof Frames>('fit');
+  const [frame, setFrame] = useState<Frame | null>(null);
+  useEffect(() => () => {
+    if (frame) discardPhoto(frame.id);
+  }, [frame]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const sending = pending === 'upload' || pending === 'cancelling';
   const available = phone?.pickPhoto && Platform.OS === 'android' && Number(Platform.Version) >= 28;
   const locked = !!pending || busy;
 
-  async function pick() {
+  async function pick(adjust = false) {
     if (!phone?.pickPhoto) return;
     setBusy(true);
     setError('');
     try {
-      const value = await phone.pickPhoto();
-      if (value) setFrames(JSON.parse(value));
+      const value = adjust && frame ? await phone.adjustPhoto(frame.id) : await phone.pickPhoto();
+      if (value) setFrame(JSON.parse(value));
     } catch {
-      setError('Choose a still JPEG or PNG up to 24 MP and 32 MiB.');
+      setError(adjust ? 'Unable to reopen this photo. Choose it again.' : 'Choose a still JPEG or PNG up to 24 MP and 32 MiB.');
     } finally {
       setBusy(false);
     }
@@ -36,17 +39,15 @@ export function PhotoCard() {
     <Row><ImagePlus size={24} color={colors.accent}/><Txt kind="heading">Custom image</Txt></Row>
     <Txt tone="muted" kind="small">One temporary photo. Clearing it or restarting the Pod removes it.</Txt>
     {!available || !phone ? <Txt kind="small">Use the updated Android app on Android 9 or later.</Txt> : <>
-      {frames && <>
-        <Image accessibilityLabel="Local photo preview" source={{uri:frames[style].preview}}
+      {frame && <>
+        <Image accessibilityLabel="Local photo preview" source={{uri:frame.preview}}
           style={{width:'100%', maxWidth:240, aspectRatio:120/140, alignSelf:'center', backgroundColor:'black'}}/>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Photo framing" style={{flexDirection:'row',gap:10}}>
-          <Choice label="Fit" selected={style==='fit'} disabled={locked} onPress={()=>setStyle('fit')}/>
-          <Choice label="Fill" selected={style==='fill'} disabled={locked} onPress={()=>setStyle('fill')}/>
-        </View>
-        <Txt kind="small" tone="muted">{style==='fit'?'Full photo with black borders as needed.':'Center crop to fill the screen.'} Local preview · 120 × 140</Txt>
+        <Button label="Adjust framing" variant="secondary" disabled={locked} onPress={()=>pick(true)}/>
+        <Txt kind="small" tone="muted">Local preview · 120 × 140 · Upload to change the Pod.</Txt>
       </>}
-      <Button variant="secondary" icon={ImagePlus} label={frames?'Choose another photo':'Choose photo'} busy={busy} disabled={locked} onPress={pick}/>
-      {frames && <Button variant="ghost" label="Discard preview" disabled={locked} onPress={()=>setFrames(null)}/>}
+      {!frame && <Txt kind="small" tone="muted">Choose a photo, then pinch to zoom and drag to frame it.</Txt>}
+      <Button variant="secondary" icon={ImagePlus} label={frame?'Choose another photo':'Choose photo'} busy={busy} disabled={locked} onPress={()=>pick()}/>
+      {frame && <Button variant="ghost" label="Discard preview" disabled={locked} onPress={()=>setFrame(null)}/>}
       {!!error && <Txt tone="warning" kind="small">{error}</Txt>}
       {sending ? <>
         <Txt kind="label">{pending==='cancelling'?'Cancelling…':phone.percent===100?'Waiting for display…':'Uploading · '+phone.percent+'%'}</Txt>
@@ -56,8 +57,8 @@ export function PhotoCard() {
         <Button label="Cancel upload" disabled={pending==='cancelling'||phone.percent===100} onPress={()=>phone.photo('cancel')}/>
       </> : device.demo || !pod?.connected ? <Txt kind="small">Exit demo and connect a Pod to upload.</Txt>
         : !pod.canPhoto ? <Txt kind="small">Update the laptop relay and color firmware for photos.</Txt> : <>
-          {frames && <Button label={pod.hasPhoto?'Replace photo on Pod':'Upload to Pod'} disabled={locked}
-            onPress={()=>phone.photo('upload',frames[style].pixels)}/>}
+          {frame && <Button label={pod.hasPhoto?'Replace photo on Pod':'Upload to Pod'} disabled={locked}
+            onPress={()=>phone.photo('upload',frame.pixels)}/>}
           {pod.hasPhoto && <>
             <Button variant="secondary" label={pod.imageVisible?'Image on display':'Show image'} disabled={locked || pod.imageVisible} onPress={()=>phone.photo('show')}/>
             <Button variant="ghost" label="Clear photo from Pod" disabled={locked} onPress={()=>Alert.alert('Clear photo from Pod?', 'You can upload it again.', [

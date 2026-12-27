@@ -2,7 +2,7 @@
 
 [V0.8.1 stable](CHANGELOG.md) · [Getting started and commands](README.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**Current status** — V0.8.1 is the latest stable release. The maintainer tested V0.8.2 Phase 5 on Android with Wokwi and reported no issues. [Test record](docs/testing.md#phase-5-validation) · [Remaining work](#active-roadmap). Phases 6 and 7 are plans only.
+**Current status** — V0.8.1 is the latest stable release. The maintainer tested V0.8.2 Phase 5 on Android with Wokwi and reported no issues. [Test record](docs/testing.md#phase-5-validation) · [Remaining work](#active-roadmap). Phase 6 is implemented on beta and awaits Android and Wokwi checks. Phase 7 remains planned.
 
 ## Product direction and scope
 
@@ -99,7 +99,7 @@ The beta now supports temporary still images. Full Unicode remains an open decis
 
 | Target | Achievement | Status |
 | --- | --- | --- |
-| V0.8.2 | Photo framing, pairing and Android updates | Phase 5 tested · Phases 6 and 7 planned |
+| V0.8.2 | Photo framing, pairing and Android updates | Phase 6 awaiting device tests |
 | V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Planned; hardware required |
 | V0.9.1 | Portable power, controls and enclosure | Planned; physical validation required |
 | V1.0 | Complete portable MeowPod release | Planned |
@@ -124,11 +124,11 @@ Milestones may be split into smaller beta or patch versions after testing. Do no
 
 #### Phase 6 · Touch photo framing
 
-Planned. Keep the preview fixed at the Pod’s 240 × 280 aspect ratio. The photo moves inside the frame.
+The Android editor keeps the preview fixed at the Pod’s 240 × 280 aspect ratio. The photo moves inside the frame.
 
-- [ ] Start with Fit or Fill. Pinch out or in to enlarge or shrink the image around the fingers. Drag with one finger to choose any portion, including off-center subjects.
-- [ ] Preserve proportions and the chosen framing until the user resets it, changes preset or chooses another photo. Keep Fit borders black. Allow the page to scroll outside the preview.
-- [ ] Generate the final 120 × 140 RGB565 frame from the oriented source using the selected crop. Upload only on confirmation. Preserve the existing one-photo RAM limit, progress, cancellation and display verification.
+- [x] Start with Fit or Fill. Pinch out or in to enlarge or shrink the image around the fingers. Drag with one finger to choose any portion, including off-center subjects.
+- [x] Preserve proportions and the chosen framing until the user resets it, changes preset or chooses another photo. Keep Fit borders black. Keep gestures in a separate editor and return to the scrolling page when done.
+- [x] Generate the final 120 × 140 RGB565 frame from the oriented source using the selected crop. Upload only on confirmation. Preserve the existing one-photo RAM limit, progress, cancellation and display verification.
 - [ ] Compare the preview with Wokwi using portrait, landscape, rotated and transparent images. Check zoom limits, edge framing, reset and replacement. [Interaction details](docs/companion-ui.md#touch-framing).
 
 #### Phase 7 · Pairing and Android updates
@@ -200,4 +200,4 @@ Planned. The existing private pairing string and disposable test builds remain i
 4. Track actual measured performance and explicit validation gaps. Simulator, compile and mock results are not substitutes for Android or real hardware tests.
 5. At each milestone: finish acceptance checklist, resolve reproducible regressions, update the roadmap and README commands, record evidence in testing docs, then create a stable release only after approval using the [release checklist](docs/README.md#release-checklist).
 
-**Next decision** — Wait for approval before implementing Phase 6. Phase 7 follows touch framing. V0.8.2 remains in beta until validation and release approval.
+**Next decision** — Verify Phase 6 on Android and Wokwi before starting Phase 7. V0.8.2 remains in beta until validation and release approval.

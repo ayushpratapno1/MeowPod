@@ -2,7 +2,7 @@
 
 [Roadmap](../ROADMAP.md) · [Current firmware architecture](architecture.md) · [V0.7 baseline](v0.7-windows-bridge.md)
 
-**Current beta** — The [Android app](../companion/ANDROID.md) supports demo, read-only playback, simulator pairing, cat selection and one temporary photo. The [web companion](../companion/README.md) uses the Windows gateway. Touch framing and QR pairing remain planned.
+**Current beta** — The [Android app](../companion/ANDROID.md) supports demo, read-only playback, simulator pairing, cat selection and one temporary photo. The [web companion](../companion/README.md) uses the Windows gateway. Touch framing is in the Phase 6 beta. QR pairing remains planned.
 
 ## Design system
 
@@ -77,10 +77,10 @@ The beta separates local preview, saved favorite and applied cat. Switching scre
 
 ### Touch framing
 
-Phase 6 proposal. Keep the preview at 6:7 and clip the image at its edges. Fit shows the whole image against black. Fill starts with a centered crop. These are starting positions.
+Phase 6 opens a separate Android editor. Keep the preview at 6:7 and clip the image at its edges. Fit shows the whole image against black. Fill starts with a centered crop. These are starting positions.
 
 - A two-finger pinch changes scale around the gesture midpoint. One finger pans in both directions. Keep the subject under the fingers as the scale changes.
-- Allow zooming back out to Fit. Limit panning so the image cannot disappear. Keep smaller axes centered with black borders. Capture gestures inside the frame and leave page scrolling available outside it.
+- Allow zooming back out to Fit. Limit panning so the image cannot disappear. Keep smaller axes centered with black borders. Return to the scrolling Customize page via Use frame or Cancel.
 - Reset restores the current preset. Changing the preset or source starts a new framing. Changing the preview alone sends nothing.
 - Use the same source coordinates for preview and final sampling. Apply orientation first and render directly from the source to the 120 × 140 output. Avoid enlarging an already reduced preset or re-centering during upload.
 
@@ -128,7 +128,7 @@ Use one shared state store for routes, connection, capability data, requested/ac
 | Android media | Not supported | Native | Retain | Real wireless transfer |
 | Cat/Music mode | Acknowledged commands | Reuse | Extend | Real device |
 | Built-in cat preview | Local | Local | Remote selection (when supported) | Real device |
-| Custom still image | Deferred | Deferred | Android Fit/Fill tested, gestures planned | Real device |
+| Custom still image | Deferred | Deferred | Android Fit/Fill tested, gestures awaiting validation | Real device |
 | Bluetooth discovery and pairing | None | None | None | Implement |
 | Battery percentage, brightness | Not fabricated | Not fabricated | As supported | Validate physical capability |
 

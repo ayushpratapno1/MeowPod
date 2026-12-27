@@ -8,9 +8,9 @@ MeowPod is an ESP32-C3 music display with three animated cats. MeowPod mirrors m
 
 V0.8 and V0.8.1 are complete. V0.8.1 remains the stable release. The V0.8.2 beta supports synchronized cat selection and one RAM-only photo. The maintainer [tested Phase 5](docs/testing.md#phase-5-validation) with Android and Wokwi and reported no issues.
 
-On the paired Android app, open **Customize → Custom image → Choose photo**. Preview Fit or Fill and upload. Use **Show image** to return to it from Cats or Music. Clearing the photo or restarting the Pod removes it. See the [photo guide](companion/ANDROID.md#temporary-photo).
+On the paired Android app, open **Customize → Custom image → Choose photo**. Choose Fit or Fill, pinch and drag, then select **Use frame**. Review the result before uploading. Use **Show image** to return to it from Cats or Music. Clearing the photo or restarting the Pod removes it. See the [photo guide](companion/ANDROID.md#temporary-photo).
 
-The [active roadmap](ROADMAP.md#active-roadmap) reserves touch framing for Phase 6 and QR pairing, version information and consistent APK signing for Phase 7. Current builds still use manual pairing and disposable keys.
+The [active roadmap](ROADMAP.md#active-roadmap) tracks Phase 6 testing and reserves QR pairing, version information and consistent APK signing for Phase 7. Current builds still use manual pairing and disposable keys.
 
 ## Android companion
 

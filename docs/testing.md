@@ -10,12 +10,12 @@ The Android report covers the feature overall. Individual interruption and reboo
 
 ## Planned Android checks
 
-These checks are pending implementation and approval.
+Phase 6 is ready for device testing. Phase 7 is planned. The JVM checks in `companion/tests/FramingTest.kt` cover focal zoom, limits, edge bounds, reset and independent edit copies. Compile together with `Framing.kt` and run the resulting main function. They do not exercise Android touch dispatch.
 
 | Phase | Exercise | Expected result |
 | --- | --- | --- |
 | 6 | Pinch in and out, then drag each corner into view with a marked test photo. Repeat with portrait, landscape, rotated and transparent sources. | The Pod shows the chosen region without stretching or a second center crop. |
-| 6 | Reset both presets, scroll outside the frame, cancel a replacement and restart the Pod. | Presets recover, scrolling works, cancellation before commit retains the old photo and reboot clears it. |
+| 6 | Reset both presets, accept the frame, reopen it, cancel edits, check page scrolling, cancel a replacement and restart the Pod. | Presets recover, scrolling works, cancellation before commit retains the old photo and reboot clears it. |
 | 7 | Scan a current relay QR, deny camera access, use manual pairing, then try malformed and previous-session codes. | Only valid confirmed sessions share media. Rejected scans expose no credentials. |
 | 7 | Compare package metadata with Settings. Connect, disconnect and reconnect to firmware with missing version data. | Home and Diagnostics distinguish the build, firmware, relay and protocol. No stale version appears. |
 | 7 | Check package ID, signer fingerprint and increasing build number. Set a favorite and theme in build A, then install B in place. | Android accepts the update and retains both preferences. Record the one-time disposable-key migration separately. |

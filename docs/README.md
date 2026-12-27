@@ -14,7 +14,7 @@ The [active roadmap](../ROADMAP.md#active-roadmap) starts at V0.8.2. V0.8 and V0
 | Phase 3 | [Remote cat selection](../companion/ANDROID.md#remote-cat-selection) |
 | Phase 4 | [Serial photo transfer](v0.8.2-photo-transfer.md) |
 | Phase 5 | [Android gallery](../companion/ANDROID.md#temporary-photo) and [validation](testing.md#phase-5-validation) |
-| Phase 6 · planned | [Touch framing](companion-ui.md#touch-framing) |
+| Phase 6 · beta | [Touch framing](companion-ui.md#touch-framing) |
 | Phase 7 · planned | [QR pairing](../companion/ANDROID.md#qr-pairing), [version details](../companion/ANDROID.md#version-details) and [signed updates](../companion/ANDROID.md#android-update-plan) |
 
 ## Command index

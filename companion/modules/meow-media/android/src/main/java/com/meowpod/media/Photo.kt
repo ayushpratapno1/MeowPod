@@ -12,39 +12,29 @@ import android.util.Base64
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
-// Only the reduced frames cross the native bridge. No file paths or original metadata.
+// Only the final reduced frame crosses the native bridge. No file paths or original metadata.
 @android.annotation.TargetApi(28)
-internal fun preparePhoto(resolver: ContentResolver, uri: Uri): String {
+internal fun decodePhoto(resolver: ContentResolver, uri: Uri): Bitmap {
   require(uri.scheme == "content")
   resolver.openAssetFileDescriptor(uri, "r")?.use {
     require(it.length <= 32L * 1024 * 1024)
   }
   val source = ImageDecoder.createSource(resolver, uri)
-  val input = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+  return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
     require(!info.isAnimated && info.mimeType in listOf("image/jpeg", "image/png"))
     val w = info.size.width
     val h = info.size.height
     require(w.toLong() * h <= 24_000_000)
     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-    decoder.setTargetSampleSize(maxOf(1, minOf(w / 240, h / 280), maxOf(w, h) / 2048))
-  }
-  return try {
-    JSONObject().put("fit", renderPhoto(input, false)).put("fill", renderPhoto(input, true)).toString()
-  } finally {
-    input.recycle()
+    decoder.setTargetSampleSize((maxOf(w, h) + 2047) / 2048)
   }
 }
 
-private fun renderPhoto(input: Bitmap, fill: Boolean): JSONObject {
-  val x = 120f / input.width
-  val y = 140f / input.height
-  val scale = if (fill) maxOf(x, y) else minOf(x, y)
-  val left = (120 - scale * input.width) / 2
-  val top = (140 - scale * input.height) / 2
+internal fun renderPhoto(input: Bitmap, crop: Framing): JSONObject {
   val frame = Bitmap.createBitmap(120, 140, Bitmap.Config.ARGB_8888)
   try {
     frame.eraseColor(Color.BLACK)
-    Canvas(frame).drawBitmap(input, null, RectF(left, top, 120-left, 140-top), Paint(Paint.FILTER_BITMAP_FLAG))
+    Canvas(frame).drawBitmap(input, null, RectF(crop.left, crop.top, crop.right, crop.bottom), Paint(Paint.FILTER_BITMAP_FLAG))
     val pixels = IntArray(120 * 140)
     frame.getPixels(pixels, 0, 120, 0, 0, 120, 140)
     val raw = ByteArray(pixels.size * 2)
