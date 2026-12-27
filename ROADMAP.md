@@ -1,8 +1,8 @@
 # MeowPod development roadmap
 
-[V0.8.1 stable](CHANGELOG.md) · [Getting started and commands](README.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
+[V0.8.2 stable](CHANGELOG.md) · [Getting started and commands](README.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**Current status** — The maintainer confirmed Phase 7 on Build 61. V0.8.2 is undergoing final verification on beta. Merge and release require approval.
+**Current status** — V0.8.2 is stable. V0.9 starts with USB-powered hardware validation before BLE.
 
 ## Product direction and scope
 
@@ -31,6 +31,7 @@ MeowPod is a small, portable, read-only music companion and animated cat keychai
 | **V0.7** | **Windows companion and stabilization** | Live OS media sessions, themes, metadata/artwork, pause/resume/seek synchronization, rapid skip cancellation, reconnection and optimized transfers/rendering. Stable release tagged. |
 | **V0.8** | Cross-platform companion foundation, web preview and Wokwi gateway | Stable |
 | V0.8.1 | Native Android media access and APK validation | Stable |
+| V0.8.2 | Personalization, QR pairing and signed Android updates | Stable · Build 62 |
 
 See [CHANGELOG.md](CHANGELOG.md) and [historical engineering records](docs/README.md#historical-engineering-records) for details rather than duplicating all past implementation notes.
 
@@ -87,30 +88,11 @@ The existing bridge and manual serial tester remain standalone alternatives, not
 
 **Exit criteria:** APK installs, permission flows and real Android media-source behavior work, the app tolerates unavailable fields and lifecycle changes, native tests/manual checks pass, and the shared app does not regress on web. Physical wireless connection is still pending.
 
-## Previous plan and why it changed
-
-The earlier [V0.7-tagged architecture roadmap](https://github.com/ayushpratapno1/MeowPod/blob/v0.7/docs/architecture.md#development-sequence) placed Unicode at V0.7.1, still-image upload at V0.7.2, BLE at V0.8, Android at V0.8.1, the USB hardware prototype at V0.9, battery/enclosure at V0.9.1 and portable release at V1.0. Later planning also considered BLE before the Windows wireless adapter, Android and personalization.
-
-The agreed approach is now **companion app first, BLE later**. We can build and test most UI, application state, media synchronization and protocol behavior using a desktop browser and the working serial simulator. This avoids making hardware availability or BLE a prerequisite for app development. Wokwi does not emulate the ESP32 Bluetooth link; browser testing is not a claim of native Android media access or BLE support.
-
-The beta now supports temporary still images. Full Unicode remains an open decision.
-
-## Active roadmap
-
-| Target | Achievement | Status |
-| --- | --- | --- |
-| V0.8.2 | Personalization and Android improvements | Final verification |
-| V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Planned; hardware required |
-| V0.9.1 | Portable power, controls and enclosure | Planned; physical validation required |
-| V1.0 | Complete portable MeowPod release | Planned |
-
-Milestones may be split into smaller beta or patch versions after testing. Do not rename or move the existing v0.7 tag.
-
-### V0.8.2 — Personalization and display settings
+### V0.8.2 — Personalization and display settings (stable)
 
 **Goal** — Let the user frame one temporary photo, pair with the laptop easily and install future Android updates in place.
 
-#### Phases 1–5 · Implemented on beta
+#### Phases 1–5 · Released
 
 - [x] Design Image mode, gallery picker, resize/crop preview, upload progress and cancellation.
 - [x] [Phase 1 design and static RAM/flash measurements](docs/v0.8.2-photo-budget.md). Trial 120 × 140 RGB565, scaled 2× with Fit or Fill. One RAM-only photo. Re-upload manually after restart.
@@ -130,7 +112,7 @@ The Android editor keeps the preview fixed at the Pod’s 240 × 280 aspect rati
 - [x] Preserve proportions and the chosen framing until the user resets it or chooses another photo. Keep borders black. Keep gestures in a separate editor and return to the scrolling page when done.
 - [x] Generate the final 120 × 140 RGB565 frame from the oriented source using the selected crop. Upload only on confirmation. Preserve the existing one-photo RAM limit, progress, cancellation and display verification.
 - [x] Compare final pixels to prevent repeat uploads and keep the uploaded preview separate from drafts on Home and Customize.
-- [ ] Compare the preview with Wokwi using portrait, landscape, rotated and transparent images. Check zoom limits, edge framing, reset and replacement. [Interaction details](docs/companion-ui.md#touch-framing).
+- [x] The maintainer confirmed the framing fixes. See [regression cases](docs/testing.md#planned-android-checks).
 
 #### Phase 7 · Pairing and Android updates
 
@@ -140,14 +122,25 @@ See [Android setup](companion/ANDROID.md#phase-7). No paid distribution service 
 - [x] Installed app version and build number, negotiated firmware report, protocol and phone relay versions.
 - [x] Persistent signing setup, build numbering and certificate verification.
 - [x] Provisioned the owner key and verified Build 61 signing.
-- [ ] Verify the in-place upgrade from Build 61, retained settings and the new version labels.
+- [x] Build 62 uses the Build 61 signer and a higher build number. The maintainer confirmed the final workflow. [Release verification](docs/testing.md#v082-release-verification).
 
-#### V0.8.2 release checks
+## Previous plan and why it changed
 
-- [ ] Record heap, stack, flash, image size, transfer time and responsiveness. Exercise song and mode changes, cancellation, disconnect, replacement and reboot during photo testing.
-- [ ] Run the [Android checks](docs/testing.md#planned-android-checks) and V0.7 regression suite. Keep brightness conditional on real backlight support. Mobile GIF uploads and playback controls remain out of scope.
+The earlier [V0.7-tagged architecture roadmap](https://github.com/ayushpratapno1/MeowPod/blob/v0.7/docs/architecture.md#development-sequence) placed Unicode at V0.7.1, still-image upload at V0.7.2, BLE at V0.8, Android at V0.8.1, the USB hardware prototype at V0.9, battery/enclosure at V0.9.1 and portable release at V1.0. Later planning also considered BLE before the Windows wireless adapter, Android and personalization.
 
-**Exit criteria:** still images display correctly, only the selected mode changes, existing music and cats stay responsive, memory stays within measured limits, and the normal V0.7 regression passes. Test on Wokwi first; repeat on the physical panel later.
+The agreed approach is now **companion app first, BLE later**. We can build and test most UI, application state, media synchronization and protocol behavior using a desktop browser and the working serial simulator. This avoids making hardware availability or BLE a prerequisite for app development. Wokwi does not emulate the ESP32 Bluetooth link; browser testing is not a claim of native Android media access or BLE support.
+
+V0.8.2 supports temporary still images. Full Unicode remains an open decision.
+
+## Active roadmap
+
+| Target | Achievement | Status |
+| --- | --- | --- |
+| V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Planned; hardware required |
+| V0.9.1 | Portable power, controls and enclosure | Planned; physical validation required |
+| V1.0 | Complete portable MeowPod release | Planned |
+
+Milestones may be split into smaller beta or patch versions after testing. Do not rename or move the existing v0.7 tag.
 
 ### V0.9 — Physical USB prototype and BLE
 
@@ -203,4 +196,4 @@ See [Android setup](companion/ANDROID.md#phase-7). No paid distribution service 
 4. Track actual measured performance and explicit validation gaps. Simulator, compile and mock results are not substitutes for Android or real hardware tests.
 5. At each milestone: finish acceptance checklist, resolve reproducible regressions, update the roadmap and README commands, record evidence in testing docs, then create a stable release only after approval using the [release checklist](docs/README.md#release-checklist).
 
-**Next step** — Review final checks and the Android upgrade before approving the merge and tag.
+**Next step** — Confirm the board, panel, pinout and power requirements before physical bring-up.

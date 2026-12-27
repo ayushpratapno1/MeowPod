@@ -5,9 +5,9 @@ Start [the color simulator](../README.md#everyday-start) from the project root. 
 | Button | Pin | Action |
 | --- | --- | --- |
 | NEXT CAT | GPIO6 | Cycle Scuba, Banana and Happy Dance while in Cat mode |
-| MODE | GPIO10 | Cycle Cats → Music → Image → Cats on beta when a verified photo exists. Otherwise switch between Cats and Music. |
+| MODE | GPIO10 | Cycle Cats → Music → Image → Cats on V0.8.2 when a verified photo exists. Otherwise switch between Cats and Music. |
 
-On beta, clearing the image or restarting the simulator removes Image from the cycle. [Photo commands](v0.8.2-photo-transfer.md#try-it-on-windows) · [Android workflow](../companion/ANDROID.md#temporary-photo).
+On V0.8.2, clearing the image or restarting the simulator removes Image from the cycle. [Photo commands](v0.8.2-photo-transfer.md#try-it-on-windows) · [Android workflow](../companion/ANDROID.md#temporary-photo).
 
 Either button ends the automatic demo. Boot starts with cats. The first playing track after the first serial handshake may select Music once. Reconnects and subsequent tracks preserve the selected view.
 

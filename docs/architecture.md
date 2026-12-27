@@ -2,6 +2,8 @@
 
 ## Android and the simulator
 
+V0.8.2 stable combines the signed Android companion, laptop relay and color firmware. [Build 62 validation](testing.md#v082-release-verification).
+
 The Android listener observes active media sessions after the user grants notification access. The phone UI can work independently. With explicit pairing, the app sends playback data and scaled artwork over pinned TLS to the laptop relay on TCP 8766. The relay converts artwork to MeowLink packets and shares the same serial endpoint as the Windows tools. Run one client at a time. [Pairing and privacy](../companion/ANDROID.md).
 
 ## Personalization through Phase 5

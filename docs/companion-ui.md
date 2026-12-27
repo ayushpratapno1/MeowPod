@@ -2,7 +2,7 @@
 
 [Roadmap](../ROADMAP.md) · [Current firmware architecture](architecture.md) · [V0.7 baseline](v0.7-windows-bridge.md)
 
-**Current beta** — The [Android app](../companion/ANDROID.md) supports demo, read-only playback, simulator pairing, cat selection and one temporary photo. The [web companion](../companion/README.md) uses the Windows gateway. Touch framing is in the Phase 6 beta. QR pairing is available on Android.
+**V0.8.2 stable** — The [Android app](../companion/ANDROID.md) supports demo, read-only playback, simulator pairing, cat selection and one temporary photo. The [web companion](../companion/README.md) uses the Windows gateway. Touch framing is in the Phase 6 beta. QR pairing is available on Android.
 
 ## Design system
 
@@ -73,7 +73,7 @@ Mobile layout:
 3. In Phase 5, choose a photo, preview Fit or Fill, then upload explicitly. Show acknowledged progress and allow cancellation before verification. Confirm success after display readback.
 4. Supported display settings (future). Include brightness only when hardware and protocol actually support it.
 
-The beta separates local preview, saved favorite and applied cat. Switching screen is a separate action. A verified photo stays in RAM until replacement, clearing or reboot. GIF upload remains outside scope.
+The app separates local preview, saved favorite and applied cat. Switching screen is a separate action. A verified photo stays in RAM until replacement, clearing or reboot. GIF upload remains outside scope.
 
 ### Touch framing
 

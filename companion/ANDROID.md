@@ -1,12 +1,12 @@
 # MeowPod Android companion
 
-The release verification build uses `0.8.2` for Android, firmware and relay. Install over signed Build 61 without uninstalling. Rebuild the color firmware for the new version report. See [first-time signing](#android-update-plan) before downloading a build.
+V0.8.2 stable uses signed Build 62 (808201). Install directly over signed Build 61. Rebuild the color firmware and restart the matching relay for version reporting.
 
 Start with **phone only**. You can use the demo and view Android playback without Expo Go, Metro, Wokwi, a laptop or a streaming account connected to MeowPod. See [device testing](../docs/testing.md#android-companion). The existing [web companion](README.md) stays available.
 
-## Install the test APK
+## Install the signed APK
 
-1. Sign in to GitHub. Open [MeowPod CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml), find a successful **beta** run with the **Android test APK** job and download its MeowPod-Android artifact. Extract the ZIP. Artifacts expire after 14 days.
+1. Sign in to GitHub and download [Build 62 from Actions](https://github.com/ayushpratapno1/MeowPod/actions/runs/52163632908/artifacts/17998550628). Extract the ZIP. Artifacts expire after 14 days.
 2. Compare the APK checksum with the workflow log using `certutil -hashfile <filename> SHA256` (replace the entire placeholder). Confirm the signer fingerprint in the log matches your backup.
 3. Transfer the APK to your phone if needed. Open it from Files and approve installation only if you trust this build. Revoke any temporary install permission afterwards. Leave Play Protect enabled.
 4. Launch **MeowPod**. Try the demo before granting access. Check the cats, progress animation, themes and navigation. Exit demo.
@@ -42,7 +42,7 @@ While paired, the app sends the current title, artist, player package, timeline,
 
 ## Temporary photo
 
-Use the current beta APK on Android 9 or later for photos. Use the matching relay and color firmware. Quit the serial tester before pairing.
+Use the V0.8.2 APK on Android 9 or later for photos. Use the matching relay and color firmware. Quit the serial tester before pairing.
 
 1. Open **Customize → Custom image → Choose photo**. Select one still JPEG or PNG up to 24 MP and 32 MiB. Check portrait orientation and transparent edges. In the touch editor, pinch to zoom and drag to position. Tap **Use frame** to review the final pixels locally. Cancelling the picker keeps the earlier preview.
 2. Tap **Upload to Pod**. Only the selected 120 × 140 RGB565 frame (33,600 bytes) goes to the laptop. Wait for **Photo displayed**. Wokwi may take tens of seconds. Album artwork and new playback changes can wait while the serial transfer runs.
@@ -58,7 +58,7 @@ Phase 6 lets you pinch to zoom in or out, then drag the image inside the fixed p
 
 ## Phase 7
 
-Rebuild `color_sim` after pulling beta to enable firmware version reporting. Older compatible builds can still pair.
+Rebuild `color_sim` after updating to V0.8.2 to enable firmware version reporting. Older compatible builds can still pair.
 
 ### QR pairing
 
@@ -87,11 +87,11 @@ Compare the displayed certificate fingerprint with your records. After you type 
 
 Each beta workflow builds the release unsigned, then signs and verifies it with Android build tools. The app ID stays `com.meowpod.companion`. The build number is 802000 + 100 × workflow run number + attempt. Always distribute a newer run. No secret means a compile-only push with no APK, and a manually requested signing run fails. No disposable key fallback.
 
-Before announcing in-place updates, install two consecutive signed builds on the same phone and verify that settings survive. Android references cover [app signing](https://developer.android.com/studio/publish/app-signing) and [versioning](https://developer.android.com/studio/publish/versioning).
+For regression testing, install two consecutive signed builds on the same phone and verify that settings survive. Android references cover [app signing](https://developer.android.com/studio/publish/app-signing) and [versioning](https://developer.android.com/studio/publish/versioning).
 
 ## Remote cat selection
 
-Use matching beta versions of the relay and app with color firmware that supports cat selection. Restart the Python relay after pulling changes. Pair again with the fresh private code. The browser gateway also supports the same controls.
+Use matching V0.8.2 versions of the relay and app with color firmware that supports cat selection. Restart the Python relay after pulling changes. Pair again with the fresh private code. The browser gateway also supports the same controls.
 
 1. Open Customize and tap a cat. The preview changes locally. Save a favorite and reopen the app to check that the preference survives without sending a command.
 2. While in Cats, apply a different selection. Check the Pod and the **Selected on Pod** indicator. The relay sends SET_CAT and reads GET_STATE before confirming.

@@ -2,7 +2,11 @@
 
 ## V0.8.2 release verification
 
-The maintainer confirmed the signed [Build 61](https://github.com/ayushpratapno1/MeowPod/actions/runs/52158814737) on Android. The next build keeps the same package and signing identity. Install it directly over Build 61 and check theme, favorite cat, notification access and QR pairing. Verify Settings shows app 0.8.2 with a higher build number. Restart the updated relay and rebuild color_sim to check firmware and relay 0.8.2 with MeowLink V1. Record the upgrade result before release.
+The maintainer confirmed [Build 62](https://github.com/ayushpratapno1/MeowPod/actions/runs/52163632908) after testing on Android and Wokwi. The signed APK came from `94480b5`. Its package `com.meowpod.companion` and signing certificate match Build 61. The build number increased from 808101 to 808201. Android, relay and firmware report 0.8.2.
+
+All ten jobs and CodeQL passed, including 109 Python tests per Linux and Windows interpreter configuration and 25 companion tests. The color simulator used 142,260 bytes static RAM and 843,877 bytes flash. The hardware target compiled at 142,196 and 720,517 bytes respectively. These are build measurements. Physical performance and power testing remain open.
+
+Certificate SHA-256 — `8c93c5afe555fdb155f1e1635ed0d849a76783fc9444638c8cb8776dde533774`. The checks below are repeatable regression cases. Separate results for every interruption and permission scenario were not recorded.
 
 ## Phase 5 validation
 

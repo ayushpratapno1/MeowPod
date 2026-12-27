@@ -1,17 +1,19 @@
 # Changelog
 
-## V0.8.2 — Personalization and Android improvements (pending approval)
+## MeowPod v0.8.2 — Personalization & Android Updates · 28 December 2026
 
-- Added private QR pairing with manual fallback, runtime versions and owner-provisioned APK signing. Two-build update validation remains pending.
+MeowPod v0.8.2 adds one temporary photo, synchronized cat selection and simpler Android pairing.
 
-- Phase 6 follow-up removes Fit and Fill from Android, blocks duplicate uploads and shows the confirmed photo on Home and Customize.
-- Phase 6 adds pinch zoom, panning, full-image reset and local crop review before upload. The maintainer confirmed the framing fixes.
-- Added display state reporting, remote cat selection and a local favorite.
-- Added one temporary RAM-only image with serial upload, verification, replacement, clearing and Image mode.
-- Added Android gallery selection, Fit and Fill previews, progress and cancellation through the paired laptop relay.
-- The maintainer reported no problems during [Phase 5 testing](docs/testing.md#phase-5-validation). That earlier APK reported 0.8.1 (801).
+- Choose a photo, pinch to zoom, drag to frame it and review the result before uploading. Home shows the confirmed photo during the current connection.
+- Select Scuba, Banana or Happy Dance and save a favorite. Switch between Cats, Music and Image without controlling playback.
+- Scan the laptop relay’s private QR code or use manual pairing. Settings and Diagnostics show app, firmware, relay and MeowLink versions.
+- Install signed Build 62 directly over Build 61. Earlier disposable-key builds require a one-time uninstall that clears local preferences.
 
-See the [roadmap](ROADMAP.md#active-roadmap) for remaining release checks.
+For full version reporting, update the laptop relay and rebuild the color firmware. Photos clear on restart. Direct BLE and physical ST7789 validation remain V0.9 work.
+
+Build 62 passed all ten CI jobs and CodeQL. The maintainer confirmed the Android and Wokwi workflow.
+
+[Setup](companion/ANDROID.md) · [Validation](docs/testing.md#v082-release-verification)
 
 ## V0.8.1 — Android Companion
 

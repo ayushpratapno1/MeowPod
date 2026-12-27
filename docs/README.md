@@ -1,12 +1,12 @@
 # MeowPod documentation
 
-[Everyday start](../README.md#everyday-start) · [Stable V0.8.1 notes](../CHANGELOG.md) · [Roadmap](../ROADMAP.md) · [Companion UI plan](companion-ui.md) · [Companion setup](../companion/README.md) · [Release history](../CHANGELOG.md)
+[Everyday start](../README.md#everyday-start) · [Stable V0.8.2 notes](../CHANGELOG.md) · [Roadmap](../ROADMAP.md) · [Companion UI plan](companion-ui.md) · [Companion setup](../companion/README.md) · [Release history](../CHANGELOG.md)
 
 The [living development roadmap](../ROADMAP.md) is the source for completed milestones and future planning. The commands below describe the implemented V0.7 baseline, with separate [Android instructions](../companion/ANDROID.md) and [phone test results](testing.md#android-companion).
 
-## Personalization on beta
+## Personalization in V0.8.2
 
-The [active roadmap](../ROADMAP.md#active-roadmap) starts at V0.8.2. V0.8 and V0.8.1 are in the [completed roadmap](../ROADMAP.md#completed-roadmap).
+The [active roadmap](../ROADMAP.md#active-roadmap) starts at V0.9. V0.8 through V0.8.2 are in the [completed roadmap](../ROADMAP.md#completed-roadmap).
 
 | Stage | Guide |
 | --- | --- |
@@ -14,8 +14,8 @@ The [active roadmap](../ROADMAP.md#active-roadmap) starts at V0.8.2. V0.8 and V0
 | Phase 3 | [Remote cat selection](../companion/ANDROID.md#remote-cat-selection) |
 | Phase 4 | [Serial photo transfer](v0.8.2-photo-transfer.md) |
 | Phase 5 | [Android gallery](../companion/ANDROID.md#temporary-photo) and [validation](testing.md#phase-5-validation) |
-| Phase 6 · beta | [Touch framing](companion-ui.md#touch-framing) |
-| Phase 7 · beta | [QR pairing](../companion/ANDROID.md#qr-pairing), [version details](../companion/ANDROID.md#version-details) and [signed updates](../companion/ANDROID.md#android-update-plan) |
+| Phase 6 · stable | [Touch framing](companion-ui.md#touch-framing) |
+| Phase 7 · stable | [QR pairing](../companion/ANDROID.md#qr-pairing), [version details](../companion/ANDROID.md#version-details) and [signed updates](../companion/ANDROID.md#android-update-plan) |
 
 ## Command index
 
@@ -83,7 +83,7 @@ python tools/check_native_codecs.py --help
 
 ## Release checklist
 
-For V0.8.2, review the [planned Android checks](testing.md#planned-android-checks) and record the tested APK identity, migration behavior and firmware coverage before requesting release approval.
+[V0.8.2 validation](testing.md#v082-release-verification) records Build 62. Preserve the published tag and signing identity.
 
 For maintainers only. Check existing tags before creating a release. Use the tested main commit. [V0.7](https://github.com/ayushpratapno1/MeowPod/releases/tag/v0.7) already exists. Leave that tag in place.
 
