@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -24,11 +25,18 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([tool, "sign", "--ks", store, "--ks-type", "PKCS12", "--ks-key-alias", "meowpod",
                     "--ks-pass", "env:MEOW_PASS", "--out", apk, src],
                    env={**os.environ, "MEOW_PASS": bundle["password"]}, check=True)
-    report = subprocess.check_output([tool, "verify", "--verbose", "--print-certs", apk], text=True)
-    expected = "Signer #1 certificate SHA-256 digest: " + bundle["fingerprint"]
-    if expected not in report.splitlines():
+    # SDK-specific signer labels vary. Hash every verified certificate directly.
+    report = subprocess.check_output([tool, "verify", "--print-certs", "--print-certs-pem", apk], text=True)
+    certificates = re.findall(r"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----", report, re.S)
+    fingerprints = {
+        hashlib.sha256(base64.b64decode("".join(body.split()), validate=True)).hexdigest()
+        for body in certificates
+    }
+    if not fingerprints:
+        raise SystemExit("No verified signing certificate returned by apksigner")
+    if fingerprints != {bundle["fingerprint"]}:
         raise SystemExit("Signing certificate mismatch")
-    print(expected)
+    print("Certificate SHA-256:", bundle["fingerprint"])
     digest = hashlib.sha256(apk.read_bytes()).hexdigest()
     (out / name).write_bytes(apk.read_bytes())
     (out / (name + ".sha256")).write_text(f"{digest}  {name}\n")
