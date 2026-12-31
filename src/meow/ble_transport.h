@@ -66,7 +66,7 @@ static void restart(){
  pin=esp_random()%1000000;
  NimBLEDevice::setSecurityPasskey(pin);
  Serial.printf("BLE pairing PIN: %06lu\n",(unsigned long)pin);
- if(!NimBLEDevice::startAdvertising(0))Serial.println("BLE advertising failed");
+ if(!NimBLEDevice::startAdvertising())Serial.println("BLE advertising failed");
 }
 static bool ended(){return closed.load();}
 static void begin(){
@@ -86,15 +86,7 @@ static void begin(){
  writes->setCallbacks(&channel);
  tx->setCallbacks(&channel);
  service->start();
- NimBLEExtAdvertisement advert;
- advert.setLegacyAdvertising(true);
- advert.setConnectable(true);
- advert.setScannable(true);
- advert.addServiceUUID(NimBLEUUID(serviceId));
- if(!NimBLEDevice::getAdvertising()->setInstanceData(0,advert)){
-  Serial.println("BLE advertisement unavailable");
-  return;
- }
+ NimBLEDevice::getAdvertising()->addServiceUUID(serviceId);
  restart();
 }
 static void send(const uint8_t* data,size_t n){
