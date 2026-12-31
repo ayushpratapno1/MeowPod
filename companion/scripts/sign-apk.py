@@ -19,11 +19,11 @@ out = Path("dist-apk")
 out.mkdir(exist_ok=True)
 name = f"MeowPod-{config['version']}-{config['android']['versionCode']}.apk"
 with tempfile.TemporaryDirectory() as tmp:
-    store = Path(tmp) / "beta.p12"
-    store.write_bytes(base64.b64decode(bundle["store"], validate=True))
+    # The Linux runner streams PKCS#12 to apksigner without a keystore file.
     apk = Path(tmp) / name
-    subprocess.run([tool, "sign", "--ks", store, "--ks-type", "PKCS12", "--ks-key-alias", "meowpod",
+    subprocess.run([tool, "sign", "--ks", "/dev/stdin", "--ks-type", "PKCS12", "--ks-key-alias", "meowpod",
                     "--ks-pass", "env:MEOW_PASS", "--out", apk, src],
+                   input=base64.b64decode(bundle["store"], validate=True),
                    env={**os.environ, "MEOW_PASS": bundle["password"]}, check=True)
     # SDK-specific signer labels vary. Hash every verified certificate directly.
     report = subprocess.check_output([tool, "verify", "--print-certs", "--print-certs-pem", apk], text=True)
@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as tmp:
         raise SystemExit("No verified signing certificate returned by apksigner")
     if fingerprints != {bundle["fingerprint"]}:
         raise SystemExit("Signing certificate mismatch")
-    print("Certificate SHA-256:", bundle["fingerprint"])
+    print("Certificate SHA-256:", next(iter(fingerprints)))
     digest = hashlib.sha256(apk.read_bytes()).hexdigest()
     (out / name).write_bytes(apk.read_bytes())
     (out / (name + ".sha256")).write_text(f"{digest}  {name}\n")
