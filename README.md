@@ -1,5 +1,7 @@
 # MeowPod · Android and Windows companion
 
+[V0.9 Phase 1 · Experimental BLE architecture and tests](docs/ble.md)
+
 [V0.8.2 release notes](CHANGELOG.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml)
 
 MeowPod is an ESP32-C3 music display with three animated cats. MeowPod mirrors music from Android or Windows. Keep using your music app for playback. MeowPod shows the title, artist, cover and timestamps. The played portion of the progress bar waves during playback and goes flat on pause.

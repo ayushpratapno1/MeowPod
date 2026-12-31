@@ -185,17 +185,21 @@ def resume_index(reply,raw,commands):
 
 class Link:
     def __init__(self,port,verbose=False,log_file=None):
-        import serial
-        # PySerial RFC2217 does not implement write_timeout. Local COM ports do.
-        options=dict(baudrate=115200,timeout=0.2)
-        if "://" not in port:
-            options["write_timeout"]=10
-        self.port=serial.serial_for_url(port,**options)
+        if port.startswith("ble://"):
+            from meow_ble import BlePort
+            self.port=BlePort(port[6:])
+        else:
+            import serial
+            # PySerial RFC2217 does not implement write_timeout. Local COM ports do.
+            options=dict(baudrate=115200,timeout=0.2)
+            if "://" not in port:
+                options["write_timeout"]=10
+            self.port=serial.serial_for_url(port,**options)
         self.lock=threading.RLock();self.seq=0;self.verbose=verbose;self.partial=bytearray()
         self.events=[];self.closed=False
         self.packed=False;self.rice=False;self.window=1
         self.log_file=log_file
-        self.features=0;self.window_limit=4
+        self.features=0;self.window_limit=1 if port.startswith("ble://") else 4
         self.drop_art_packet=0;self.art_packet_number=0
         self.last_upload_recovered=False
     def diagnostic(self,line):
@@ -544,7 +548,7 @@ Duration is 0-86400 seconds (0 means unknown). Use idle to clear a track."""
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--port",default="rfc2217://localhost:4000",help="Wokwi RFC2217 URL or local COM port (default: %(default)s)")
+    p.add_argument("--port",default="rfc2217://localhost:4000",help="Wokwi RFC2217 URL, local COM port or ble://ADDRESS (default: %(default)s)")
     p.add_argument("--verbose",action="store_true",help="write device diagnostics to log file")
     p.add_argument("--log-file",type=Path,default=Path("meowpod-serial.log"),help="append --verbose diagnostics (default: %(default)s)")
     p.add_argument("--window",type=int,choices=(1,2,4),default=4,help="maximum artwork packets in flight")
@@ -557,7 +561,7 @@ def main():
     except Exception:
         if log_file:log_file.close()
         raise
-    link.window_limit=args.window;link.drop_art_packet=args.drop_art_packet
+    link.window_limit=min(link.window_limit,args.window);link.drop_art_packet=args.drop_art_packet
     session=Session(link)
     thread=None
     try:

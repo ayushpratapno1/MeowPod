@@ -1,5 +1,7 @@
 # MeowPod documentation
 
+[V0.9 Phase 1 · Experimental BLE architecture and tests](ble.md)
+
 [Everyday start](../README.md#everyday-start) · [Stable V0.8.2 notes](../CHANGELOG.md) · [Roadmap](../ROADMAP.md) · [Companion UI plan](companion-ui.md) · [Companion setup](../companion/README.md) · [Release history](../CHANGELOG.md)
 
 The [living development roadmap](../ROADMAP.md) is the source for completed milestones and future planning. The commands below describe the implemented V0.7 baseline, with separate [Android instructions](../companion/ANDROID.md) and [phone test results](testing.md#android-companion).

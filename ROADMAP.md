@@ -2,7 +2,7 @@
 
 [V0.8.2 stable](CHANGELOG.md) · [Getting started and commands](README.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**Current status** — V0.8.2 is stable. V0.9 starts with USB-powered hardware validation before BLE.
+**Current status** — V0.8.2 is stable. V0.9 Phase 1 is underway on beta with [hardware-free BLE development](docs/ble.md). Physical validation follows component purchase.
 
 ## Product direction and scope
 
@@ -136,7 +136,7 @@ V0.8.2 supports temporary still images. Full Unicode remains an open decision.
 
 | Target | Achievement | Status |
 | --- | --- | --- |
-| V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Planned; hardware required |
+| V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Phase 1 in progress |
 | V0.9.1 | Portable power, controls and enclosure | Planned; physical validation required |
 | V1.0 | Complete portable MeowPod release | Planned |
 
@@ -145,6 +145,11 @@ Milestones may be split into smaller beta or patch versions after testing. Do no
 ### V0.9 — Physical USB prototype and BLE
 
 **Goal:** Make the app communicate wirelessly with real MeowPod hardware. Split physical bring-up and BLE work into separate checkable sub-milestones.
+
+**Phase 1 · Before hardware purchase**
+
+- [x] Define the [experimental GATT contract](docs/ble.md), add an opt-in firmware target and exercise the Python transport with a fake peripheral.
+- [ ] Integrate native clients and simulate reconnect and fault cases.
 
 **Physical bring-up (USB powered)**
 
