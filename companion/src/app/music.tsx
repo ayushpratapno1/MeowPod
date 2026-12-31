@@ -17,7 +17,7 @@ export default function Music() {
   const live=gateway.snapshot;
   const linked=!!live?.device.connected;
   const transfer=live?.device.artwork;
-  const transferLabel=linked?live.device.displayed?'Display event received':transfer==='cached'?'Cached on Pod':transfer==='verified'?'Verified on Pod':transfer==='transferring'?'Transferring…':transfer==='missing'?'No cover supplied':'Awaiting ACK':'Not connected';
+  const transferLabel=phone?.ble==='sharing'?'Metadata only over Bluetooth':linked?live.device.displayed?'Display event received':transfer==='cached'?'Cached on Pod':transfer==='verified'?'Verified on Pod':transfer==='transferring'?'Transferring…':transfer==='missing'?'No cover supplied':'Awaiting ACK':'Not connected';
   return <>
     <PageHeader title="Music" subtitle="Your current track, mirrored without playback controls." right={<Status label={device.demo?'Demo media':phone?'Android media':gateway.phase==='connected'?'Windows media':'No source'} tone={device.demo?'accent':'muted'}/>}/>
     <View style={{flexDirection:two?'row':'column',gap:16}}>

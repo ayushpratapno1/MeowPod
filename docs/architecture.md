@@ -1,5 +1,7 @@
 # MeowPod architecture
 
+The [V0.9 beta BLE path](ble.md) connects Android directly to the ESP32-C3 for metadata and display controls. It shares the media listener with the Wi-Fi relay. Only one transport owns a session. The existing QR path remains available for Wokwi, custom photos and cover transfers.
+
 ## Android and the simulator
 
 V0.8.2 stable combines the signed Android companion, laptop relay and color firmware. [Build 62 validation](testing.md#v082-release-verification).

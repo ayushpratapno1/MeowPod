@@ -66,7 +66,7 @@ export function PhotoCard() {
         </View>
         <Button label="Cancel upload" disabled={pending==='cancelling'||phone.percent===100} onPress={()=>phone.photo('cancel')}/>
       </> : device.demo || !pod?.connected ? <Txt kind="small">Exit demo and connect a Pod to upload.</Txt>
-        : !pod.canPhoto ? <Txt kind="small">Update the laptop relay and color firmware for photos.</Txt> : <>
+        : !pod.canPhoto ? <Txt kind="small">{phone?.ble?'Disconnect Bluetooth and pair by QR to upload photos.':'Update the laptop relay and color firmware for photos.'}</Txt> : <>
           {frame && <Button label={unchanged?'Already on Pod':pod.hasPhoto?'Replace photo on Pod':'Upload to Pod'} disabled={locked || unchanged}
             onPress={()=>phone.photo('upload',frame.id)}/>}
           {pod.hasPhoto && <>

@@ -10,7 +10,7 @@ export function Versions({compact=false}:{compact?:boolean}) {
   if (!compact) {
     if (gateway.phone) rows.unshift(['Android app',label(gateway.phone.appVersion) || 'Unavailable']);
     rows.push(['MeowLink',pod?.connected ? pod.protocol ?? 'Not reported' : 'Disconnected']);
-    if (gateway.phone) rows.push(['Laptop relay',gateway.phase==='connected' ? label(pod?.relayVersion) ?? 'Not reported' : 'Disconnected']);
+    if (gateway.phone) rows.push(['Laptop relay',gateway.phone.ble?'Not in use':gateway.phase==='connected' ? label(pod?.relayVersion) ?? 'Not reported' : 'Disconnected']);
   }
   return <>{rows.map(([label,value])=><Row key={label} style={{justifyContent:'space-between',flexWrap:'wrap'}}>
     <Txt tone="muted" kind="small">{label}</Txt><Txt kind="label">{value}</Txt>

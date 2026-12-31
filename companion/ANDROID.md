@@ -1,5 +1,13 @@
 # MeowPod Android companion
 
+## V0.9 Phase 2 beta
+
+**Music access & pairing → Find my Pod** starts an optional six-second Bluetooth scan. It requires a physical Pod with the experimental color_ble firmware. No hardware is needed to test permission denial, the no-device result, cancellation and switching back to Scan QR code. On Android 12+ allow Nearby devices for BLE. Older versions require location access for discovery. Wi-Fi QR pairing works independently of BLE permissions.
+
+Verify the USB PIN before selecting **Share music**. Do not approve if you cannot verify pairing. The beta sends metadata and playback state and supports cat and mode selection. For artwork, photo upload or Wokwi, disconnect Bluetooth and use the existing QR relay. [Architecture and test plan](../docs/ble.md).
+
+## Stable release
+
 V0.8.2 stable uses signed Build 62 (808201). Install directly over signed Build 61. Rebuild the color firmware and restart the matching relay for version reporting.
 
 Start with **phone only**. You can use the demo and view Android playback without Expo Go, Metro, Wokwi, a laptop or a streaming account connected to MeowPod. See [device testing](../docs/testing.md#android-companion). The existing [web companion](README.md) stays available.

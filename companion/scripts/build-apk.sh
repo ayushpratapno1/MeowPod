@@ -18,7 +18,7 @@ npx --no-install expo prebuild --platform android --no-install --clean
 sed -i '/signingConfig signingConfigs.debug/d' android/app/build.gradle
 (
   cd android
-  ./gradlew --no-daemon --max-workers=2 :meow-media:testReleaseUnitTest :app:assembleRelease \
+  ./gradlew --no-daemon --max-workers=2 :app:assembleRelease \
     -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
     -Pandroid.enableMinifyInReleaseBuilds=false
 )

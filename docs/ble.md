@@ -1,6 +1,6 @@
-# V0.9 Phase 1 · BLE prototype
+# V0.9 Phase 2 · Direct Android BLE
 
-The experimental path is Python Link → Bleak central → ESP32-C3 GATT peripheral → existing MeowLink parser → protocol handler → display. Android still uses the QR relay. Native Android and Windows media integration are separate milestones. The USB serial targets remain available. Wokwi does not validate this radio path.
+The experimental color_ble target routes GATT writes through the same MeowLink parser and display handler used by serial builds. Connect one central at a time, either the Android app or the Python CLI. The Android QR relay remains available for Wokwi and full image support. The USB serial targets remain available. Wokwi does not validate this radio path.
 
 ## Hardware-free checks
 
@@ -34,6 +34,25 @@ Preserve MeowLink V1 bytes, sequence numbers and CRC. Split writes into ordered 
 4. Check HELLO, display, cats, sample, artwork, photo, cancellation and status. Test a wrong PIN, second central, interrupted frame, mid-photo disconnect and fresh reconnect.
 5. Measure free heap during display and radio load, frame stalls during indications, transfer latency at several MTUs and power consumption. Adjust buffers and deadlines only after measurement.
 
+## Phase 2 · Android
+
+In Music access & pairing, enable music access and tap **Find my Pod**. The app requests scan permissions on demand. It scans for the service UUID for six seconds and stops on ambiguous results. A single match starts a direct connection. The central requests MTU 247, discovers the service, subscribes to TX indications, then writes HELLO, firmware query and display state query in order.
+
+Only approve **Share music** after pairing with the PIN on your own USB console. Cancel if Android never asks for a PIN or you cannot verify the device. No media is sent during discovery or confirmation. Confirmation expires after 60 seconds. Each reconnect requires a new confirmation. The laptop reconnect preference applies only to Wi-Fi.
+
+During sharing, MeowPod sends sanitized metadata, duration, position and playing state. It handles display updates, cat selection, Music and Cats modes. It sends a heartbeat after five seconds of inactivity. The UI shows metadata acknowledgement only for the latest acknowledged media revision. Photos and covers remain on the QR relay. Bluetooth is a lab feature and needs real-device validation before release.
+
+### Buffer and traffic limits
+
+- The firmware reserves 532 bytes of RX payload capacity (520 payload + 12 framing), down from 2,048. This saves 1,516 bytes of requested runtime heap before allocator overhead. Static RAM reports do not measure free heap.
+- The loop drains up to 64 bytes per receive operation. One indication line has a shared 1.5 second budget. Measure display stalls during slow indications on the board.
+- Android keeps one outbound frame, a bounded reply line, one pending display command and the latest phone media revision. Both the ATT write callback and matching MP ACK must arrive before a new request starts. Media changes during pending writes are coalesced.
+- The firmware retains the two 33,600-byte photo slots for rollback, independently of the 51,200-byte artwork cache.
+
+### Validation
+
+The companion CI job runs BleWireTest.kt and FramingTest.kt with the standalone Kotlin compiler. Test the no-device timeout, permission denial, manual cancellation and return to QR pairing on a phone before buying hardware. After purchase verify Android PIN negotiation, unexpected disconnects, multiple devices, background playback, protocol timeout and fresh consent after reconnect. Measure peak heap and minimum free heap while the radio and rendering are active.
+
 ## Next integration
 
-Implement an Android GATT central using the same contract. Request Bluetooth scan and connect permissions as appropriate for the OS, serialize operations, require explicit user consent and support disconnect. Keep the QR relay as an alternative. Exercise the Windows playback adapter separately. Physical validation gates promotion to stable.
+Add hardware-free reconnection simulations and a Windows playback adapter. Physical validation gates promotion to stable.

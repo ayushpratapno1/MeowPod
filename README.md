@@ -1,6 +1,6 @@
 # MeowPod · Android and Windows companion
 
-[V0.9 Phase 1 · Experimental BLE architecture and tests](docs/ble.md)
+[V0.9 Phase 2 · Direct Android BLE beta and tests](docs/ble.md)
 
 [V0.8.2 release notes](CHANGELOG.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml)
 
@@ -25,7 +25,7 @@ python -m pip install -r tools/requirements-v0.8.1-phone.txt
 python tools/meowpod_phone.py --bind 192.168.1.23
 ```
 
-Open **Music access & pairing → Scan QR code**, scan the laptop window and confirm its IP. For text pairing add `--manual` to the relay command. Keep Wokwi visible during uploads. BLE and physical ST7789 validation remain future work.
+Open **Music access & pairing → Scan QR code**, scan the laptop window and confirm its IP. For text pairing add `--manual` to the relay command. Keep Wokwi visible during uploads. The beta includes direct BLE metadata and controls for color_ble. Radio and ST7789 validation require physical hardware.
 
 ## Windows and web companion
 

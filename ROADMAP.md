@@ -2,7 +2,7 @@
 
 [V0.8.2 stable](CHANGELOG.md) · [Getting started and commands](README.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**Current status** — V0.8.2 is stable. V0.9 Phase 1 is underway on beta with [hardware-free BLE development](docs/ble.md). Physical validation follows component purchase.
+**Current status** — V0.8.2 is stable. V0.9 Phase 2 is underway on beta with [hardware-free BLE development](docs/ble.md). Physical validation follows component purchase.
 
 ## Product direction and scope
 
@@ -136,7 +136,7 @@ V0.8.2 supports temporary still images. Full Unicode remains an open decision.
 
 | Target | Achievement | Status |
 | --- | --- | --- |
-| V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Phase 1 in progress |
+| V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Phase 2 in progress |
 | V0.9.1 | Portable power, controls and enclosure | Planned; physical validation required |
 | V1.0 | Complete portable MeowPod release | Planned |
 
@@ -149,7 +149,14 @@ Milestones may be split into smaller beta or patch versions after testing. Do no
 **Phase 1 · Before hardware purchase**
 
 - [x] Define the [experimental GATT contract](docs/ble.md), add an opt-in firmware target and exercise the Python transport with a fake peripheral.
-- [ ] Integrate native clients and simulate reconnect and fault cases.
+- [x] Bound the firmware RX allocation to a single 532-byte MeowLink frame and batch receive operations.
+
+**Phase 2 · Android BLE beta**
+
+- [x] Add direct scanning, subscription, handshake, explicit sharing consent and disconnect.
+- [x] Implement track metadata, playback state, cat selection and view commands.
+- [ ] Validate the complete radio path with a physical Pod. Keep the QR relay for artwork and photos.
+- [ ] Simulate additional reconnect and fault cases before real-hardware testing.
 
 **Physical bring-up (USB powered)**
 
@@ -159,7 +166,7 @@ Milestones may be split into smaller beta or patch versions after testing. Do no
 
 **BLE integration**
 
-- [ ] Establish a transport abstraction so serial and BLE share validated MeowLink commands and buffer ownership.
+- [x] Establish a transport abstraction so serial and BLE share validated MeowLink commands and buffer ownership.
 - [ ] Define and document GATT service, characteristic roles, discovery, permission, pairing/bonding policy and MTU-aware fragmentation/reassembly. Preserve logical ACK, CRC, ordering, cancellation, recovery and single-client ownership.
 - [ ] Connect the native Android app and test real-device metadata, artwork and photo transfers without a PC gateway.
 - [ ] Add a Windows BLE transport adapter to the existing read-only Windows companion. Retain serial as fallback; specify ownership when switching host.

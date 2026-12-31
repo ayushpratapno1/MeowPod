@@ -112,6 +112,14 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build:web
+      - name: Check Kotlin wire protocol and photo framing on JVM
+        run: |
+          src=modules/meow-media/android/src
+          pkg=com/meowpod/media
+          kotlinc "$src/main/java/$pkg/BleWire.kt" "$src/test/java/$pkg/BleWireTest.kt" \
+            "$src/main/java/$pkg/Framing.kt" tests/FramingTest.kt -d "$RUNNER_TEMP/meow-tests.jar"
+          kotlin -classpath "$RUNNER_TEMP/meow-tests.jar" com.meowpod.media.BleWireTestKt
+          kotlin -classpath "$RUNNER_TEMP/meow-tests.jar" com.meowpod.media.FramingTestKt
   android-apk:
     name: Android test APK
     if: >-

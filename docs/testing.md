@@ -1,5 +1,9 @@
 # Testing and reproducibility
 
+## V0.9 Phase 2 beta
+
+See the [BLE test plan](ble.md) for hardware-free checks, mobile permission tests and physical acceptance criteria. The companion CI job runs standalone JVM tests for the MeowLink client and photo framing. The beta also checks that losing music access clears the active BLE state in the app.
+
 ## V0.8.2 release verification
 
 The maintainer confirmed [Build 62](https://github.com/ayushpratapno1/MeowPod/actions/runs/52163632908) after testing on Android and Wokwi. The signed APK came from `94480b5`. Its package `com.meowpod.companion` and signing certificate match Build 61. The build number increased from 808101 to 808201. Android, relay and firmware report 0.8.2.
