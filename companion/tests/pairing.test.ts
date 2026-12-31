@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePairing } from '../src/services/pairing.ts';
+import { parsePairing, scanRelay } from '../src/services/pairing.ts';
 import { phoneState } from '../src/services/phone.ts';
 import { EMPTY_GATEWAY } from '../src/services/gateway.ts';
 
@@ -29,4 +29,29 @@ test('version labels cannot leak across disconnects',()=>{
   assert.equal(lost.snapshot?.device.firmware,undefined);
   assert.equal(lost.snapshot?.device.protocol,undefined);
   assert.equal(lost.snapshot?.device.relayVersion,'0.8.2');
+});
+
+
+test('one scan retains consent until approved exactly once, even before resume', async () => {
+  const code = '192.168.1.5/' + 'a'.repeat(43) + '/' + 'Z'.repeat(32);
+  let scans = 0;
+  const read = async () => { scans++; return 'MEOWPOD:1:' + code; };
+  const result = await scanRelay(read);
+  assert.equal(result.kind, 'confirm');
+  assert.equal(result.ip, '192.168.1.5');
+  assert.equal(scans, 1);
+  assert.equal(JSON.stringify(result).includes(code), false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(result.approve(), code);
+  assert.equal(result.approve(), null);
+  const retry = await scanRelay(read);
+  assert.equal(retry.kind, 'confirm');
+  retry.cancel();
+  assert.equal(retry.approve(), null);
+});
+
+test('cancelled, invalid and failed scans give distinct feedback', async () => {
+  assert.deepEqual(await scanRelay(async () => null), {kind:'cancelled'});
+  assert.deepEqual(await scanRelay(async () => 'other'), {kind:'invalid'});
+  assert.deepEqual(await scanRelay(async () => { throw Error(); }), {kind:'unavailable'});
 });

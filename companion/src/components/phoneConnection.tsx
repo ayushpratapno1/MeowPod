@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { parsePairing } from '../services/pairing';
+import { useRef, useState } from 'react';
+import { parsePairing, scanRelay, type ScanResult } from '../services/pairing';
 import { ScanLine } from 'lucide-react-native';
 import { Alert, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -10,14 +10,16 @@ import { Button, Card, PageHeader, Status, Txt } from './ui';
 export function PhoneConnection() {
   const { colors, gateway, leaveDemo, device } = useApp();
   const [code, setCode] = useState('');
+  const scanActive = useRef(false);
+  const [pending, setPending] = useState<Extract<ScanResult, {kind:'confirm'}> | null>(null);
   const [scanning,setScanning]=useState(false);
   const [issue,setIssue]=useState('');
   const router = useRouter();
   const phone = gateway.phone;
   if (!phone) return null;
   const granted = phone.access === 'active' || phone.access === 'idle';
-  function confirm(value:string, scanned:boolean) {
-    const target=parsePairing(value,scanned);
+  function confirmManual() {
+    const target=parsePairing(code,false);
     if (!target) {
       setIssue('Invalid pairing code. Use the code from the running MeowPod relay.');
       return;
@@ -29,14 +31,22 @@ export function PhoneConnection() {
     ]);
   }
   async function scan() {
-    if (!phone?.scanPairing || scanning) return;
-    setIssue(''); setScanning(true);
-    try {
-      const raw=await phone.scanPairing();
-      if (raw!==null) confirm(raw,true);
-    } catch {
+    if (!phone?.scanPairing || scanActive.current || pending || !granted) return;
+    scanActive.current = true;
+    setIssue('');
+    setScanning(true);
+    const result = await scanRelay(phone.scanPairing);
+    scanActive.current = false;
+    setScanning(false);
+    if (result.kind === 'confirm') {
+      setPending(result);
+    } else if (result.kind === 'invalid') {
+      setIssue('Invalid QR code. Scan the code from the running MeowPod relay.');
+    } else if (result.kind === 'cancelled') {
+      setIssue('Scan cancelled. You can scan again or pair manually.');
+    } else {
       setIssue('Scanner unavailable. Check Google Play services or use manual pairing.');
-    } finally { setScanning(false); }
+    }
   }
   const linked = phone.snapshot?.device.connected;
   return <>
@@ -54,7 +64,19 @@ export function PhoneConnection() {
       <Txt kind="heading">Wokwi over Wi-Fi · optional</Txt>
       <Status label={linked?'MeowLink verified':phone.phase==='connected'?'Laptop paired · waiting for MeowLink':phone.phase==='disconnected'?'Sharing off':phone.phase==='retrying'?'Reconnecting…':'Connecting…'} tone={linked?'success':'muted'}/>
       <Txt kind="small" tone="muted">Pair only with your own laptop on trusted Wi-Fi. While paired, current track details, player, progress and cover go to that laptop, even in the background. Disconnect to stop sharing.</Txt>
-      {phone.phase !== 'disconnected' ? <Button label="Disconnect laptop" variant="secondary" onPress={gateway.disconnect}/> : <>
+      {phone.phase !== 'disconnected' ? <Button label="Disconnect laptop" variant="secondary" onPress={gateway.disconnect}/> : pending ? <>
+        <Txt kind="heading">Pair with {pending.ip}?</Txt>
+        <Txt kind="small">Share current music and artwork with this laptop, including in the background.</Txt>
+        <Button label="Pair and share" disabled={!granted} onPress={()=>{
+          const approved = pending.approve();
+          if (!approved) return;
+          setPending(null);
+          setCode('');
+          leaveDemo();
+          gateway.connect(approved);
+        }}/>
+        <Button label="Cancel" variant="secondary" onPress={()=>{pending.cancel(); setPending(null);}}/>
+      </> : <>
         <Txt kind="small">Run tools/meowpod_phone.py on your laptop and scan its private QR code.</Txt>
         <Button icon={ScanLine} label="Scan QR code" busy={scanning} disabled={!granted || !phone.scanPairing} onPress={scan}/>
         {!!issue && <Txt tone="warning" kind="small">{issue}</Txt>}
@@ -64,7 +86,7 @@ export function PhoneConnection() {
           onChangeText={setCode} placeholderTextColor={colors.secondary}
           style={{color:colors.text, borderWidth:1, borderColor:colors.border, borderRadius:12, padding:12, minHeight:48}}/>
         <Button label="Pair and share music" variant="secondary" disabled={scanning || !granted || !code.trim()}
-          onPress={()=>confirm(code,false)}/>
+          onPress={confirmManual}/>
       </>}
       {!!gateway.error && <Txt tone="warning" kind="small">{gateway.error}</Txt>}
       {phone.phase==='connected' && <Button label="Open MeowPod" onPress={()=>router.navigate('/')}/>}

@@ -12,3 +12,32 @@ export function parsePairing(value:string, scanned:boolean) {
   if (!(a===10 || (a===172 && b>=16 && b<=31) || (a===192 && b===168))) return null;
   return {ip,code};
 }
+
+
+// A scanner result can arrive before Android resumes the React activity.
+// Keep consent in the screen's state instead of opening a native dialog.
+export type ScanResult =
+  | { kind: 'cancelled' | 'invalid' | 'unavailable' }
+  | { kind: 'confirm'; ip: string; approve: () => string | null; cancel: () => void };
+
+export async function scanRelay(read: () => Promise<string | null>): Promise<ScanResult> {
+  try {
+    const raw = await read();
+    if (raw == null) return { kind: 'cancelled' };
+    const target = parsePairing(raw, true);
+    if (!target) return { kind: 'invalid' };
+    let pending: string | null = target.code;
+    return {
+      kind: 'confirm',
+      ip: target.ip,
+      approve() {
+        const code = pending;
+        pending = null;
+        return code;
+      },
+      cancel() { pending = null; },
+    };
+  } catch {
+    return { kind: 'unavailable' };
+  }
+}
