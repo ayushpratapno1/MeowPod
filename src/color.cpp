@@ -24,7 +24,7 @@ void drawPhotoStripe(){
  photoRow+=StripeRows;
  if(photoRow==H){
   photo.drawn=true;
-  Serial.printf("MP EVENT IMAGE_DISPLAYED %lu\r\n",(unsigned long)photo.active);
+  linkPrint("MP EVENT IMAGE_DISPLAYED %lu\r\n",(unsigned long)photo.active);
  }
 }
 void render(){
@@ -71,6 +71,7 @@ namespace meow { void printPhotoProbe(); }
 
 void setup(){
  beginSerial();
+ beginLink();
  beginDisplay();
 #ifdef MEOW_PHOTO_PROBE
  printPhotoProbe();

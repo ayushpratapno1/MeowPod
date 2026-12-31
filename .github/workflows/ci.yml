@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        environment: [color_sim, color_hw, esp32c3]
+        environment: [color_sim, color_hw, color_ble, esp32c3]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
