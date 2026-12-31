@@ -85,7 +85,7 @@ static void begin(){
  tx=service->createCharacteristic("3d31ca02-14ba-4c65-93ef-a8b045eda109",NIMBLE_PROPERTY::INDICATE);
  writes->setCallbacks(&channel);
  tx->setCallbacks(&channel);
- service->start();
+ server->start();
  NimBLEDevice::getAdvertising()->addServiceUUID(serviceId);
  restart();
 }
