@@ -56,9 +56,9 @@ uint16_t coverPixel(const uint8_t* src,int x,int y,uint16_t bg,uint16_t placehol
 }
 void musicBackground(){
  const bool haveCover=haveLiveCover();
- const bool live=host.active&&host.hasTrack;
  bool missing=!haveCover;
 #if MEOW_DEMO_ART
+ const bool live=host.active&&host.hasTrack;
  const auto& art=MeowArtwork::get(app.service);
  int lastBlock=-1;bool good=false;
  if(!live)missing=false;

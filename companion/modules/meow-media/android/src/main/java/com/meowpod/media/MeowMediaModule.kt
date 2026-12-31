@@ -88,6 +88,17 @@ class MeowMediaModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("MeowMedia")
 
+    AsyncFunction("scanBle") {
+      val ctx = context()
+      Phone.worker.post { Phone.relay.scanBle(ctx) }
+      Unit
+    }
+
+    AsyncFunction("approveBle") { session: Int ->
+      Phone.worker.post { Phone.relay.approveBle(session) }
+      Unit
+    }
+
     AsyncFunction("scanPairing") { promise: Promise ->
       val activity = requireNotNull(appContext.currentActivity)
       activity.runOnUiThread {

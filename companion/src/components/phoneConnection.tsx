@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { parsePairing, scanRelay, type ScanResult } from '../services/pairing';
 import { ScanLine } from 'lucide-react-native';
-import { Alert, TextInput } from 'react-native';
+import { Alert, TextInput, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useApp } from '../store/context';
 import { ACCESS_TEXT } from '../services/phone';
@@ -9,6 +9,7 @@ import { Button, Card, PageHeader, Status, Txt } from './ui';
 
 export function PhoneConnection() {
   const { colors, gateway, leaveDemo, device } = useApp();
+  const [requesting, setRequesting] = useState(false);
   const [code, setCode] = useState('');
   const scanActive = useRef(false);
   const [pending, setPending] = useState<Extract<ScanResult, {kind:'confirm'}> | null>(null);
@@ -48,9 +49,10 @@ export function PhoneConnection() {
       setIssue('Scanner unavailable. Check Google Play services or use manual pairing.');
     }
   }
+  const ble = phone.ble;
   const linked = phone.snapshot?.device.connected;
   return <>
-    <PageHeader title="Music access" subtitle="Use your phone on its own or pair with Wokwi."/>
+    <PageHeader title="Music access" subtitle="Use phone playback, direct Bluetooth or the laptop relay."/>
     <Card>
       <Txt kind="heading">Android music</Txt>
       <Status label={ACCESS_TEXT[phone.access]} tone={granted ? 'success' : 'muted'}/>
@@ -60,7 +62,30 @@ export function PhoneConnection() {
       {granted && <Button label={device.demo?'Exit demo and view music':'View music'} variant="secondary"
         onPress={()=>{leaveDemo(); router.navigate('/music');}}/>}
     </Card>
-    <Card>
+    {phone.scanBle && !pending && !scanning && (ble || phone.phase==='disconnected') && <Card>
+      <Txt kind="heading">Direct Bluetooth · beta</Txt>
+      {!ble ? <>
+        <Txt kind="small">Requires a real Pod running color_ble. Keep its USB monitor open for the PIN. Wokwi uses the QR option below.</Txt>
+        {Number(Platform.Version)<31 && <Txt tone="muted" kind="small">Android requires location permission for nearby Bluetooth scans on this version.</Txt>}
+        <Button label="Find my Pod" disabled={!granted} busy={requesting} onPress={async ()=>{
+          setRequesting(true);
+          setIssue('');
+          try { await phone.scanBle?.(); } finally { setRequesting(false); }
+        }}/>
+      </> : <>
+        <Status label={ble==='scanning'?'Searching for a Pod…':ble==='connecting'?'Connecting to the Pod…':ble==='pairing'?'Enter the USB monitor PIN in Android':ble==='confirm'?'MeowLink verified · sharing off':'Sharing over Bluetooth'} tone={linked?'success':'muted'}/>
+        {ble==='confirm' && <Txt kind="small">Continue only if you paired using your Pod’s PIN. Share title, artist and playback state, including in the background, until disconnected.</Txt>}
+        {ble==='confirm' && phone.session != null && <Button label="Share music" disabled={!granted} onPress={()=>{
+          if (phone.session != null) { leaveDemo(); phone.approveBle(phone.session); }
+        }}/>}
+        {ble==='sharing' && <>
+          <Txt kind="small">Use the laptop relay for cover art and custom photos.</Txt>
+          <Button label="Open MeowPod" onPress={()=>router.navigate('/')}/>
+        </>}
+        <Button label={linked?'Disconnect Bluetooth':'Cancel'} variant="secondary" onPress={gateway.disconnect}/>
+      </>}
+    </Card>}
+    {!ble && !requesting && <Card>
       <Txt kind="heading">Wokwi over Wi-Fi · optional</Txt>
       <Status label={linked?'MeowLink verified':phone.phase==='connected'?'Laptop paired · waiting for MeowLink':phone.phase==='disconnected'?'Sharing off':phone.phase==='retrying'?'Reconnecting…':'Connecting…'} tone={linked?'success':'muted'}/>
       <Txt kind="small" tone="muted">Pair only with your own laptop on trusted Wi-Fi. While paired, current track details, player, progress and cover go to that laptop, even in the background. Disconnect to stop sharing.</Txt>
@@ -88,9 +113,9 @@ export function PhoneConnection() {
         <Button label="Pair and share music" variant="secondary" disabled={scanning || !granted || !code.trim()}
           onPress={confirmManual}/>
       </>}
-      {!!gateway.error && <Txt tone="warning" kind="small">{gateway.error}</Txt>}
       {phone.phase==='connected' && <Button label="Open MeowPod" onPress={()=>router.navigate('/')}/>}
-    </Card>
+    </Card>}
+    {!!gateway.error && <Txt tone="warning" kind="small">{gateway.error}</Txt>}
     <Button label="Back to settings" variant="ghost" onPress={()=>router.navigate('/settings')}/>
   </>;
 }

@@ -2,7 +2,7 @@
   "expo": {
     "name": "MeowPod",
     "slug": "meowpod",
-    "version": "0.8.2",
+    "version": "0.9.0-beta.2",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",

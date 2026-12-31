@@ -49,7 +49,12 @@ void handlePacket(const MeowLink::Packet& p){
  }
  case FirmwareInfo:{
   if(n){err("LENGTH");return;}
-  ok("FW 0.8.2");return;
+#ifdef MEOW_BLE
+  ok("FW 0.9.0-beta.2");
+#else
+  ok("FW 0.8.2");
+#endif
+  return;
  }
  case LinkStats:{
   if(n){err("LENGTH");return;}

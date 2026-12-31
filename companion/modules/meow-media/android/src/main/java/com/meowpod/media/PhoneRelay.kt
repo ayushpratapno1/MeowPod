@@ -1,6 +1,7 @@
 package com.meowpod.media
 
 import android.os.Handler
+import android.content.Context
 import android.util.Base64
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -33,6 +34,20 @@ private class PinnedGateway(private val fingerprint: String) : X509TrustManager 
 
 // All mutable state is confined to the media looper. The UI reads immutable snapshots.
 internal class PhoneRelay(private val handler: Handler) {
+  private var ble: BleSession? = null
+  private var generation = 0
+
+  fun scanBle(context: Context) {
+    if (ble != null || phase != "disconnected" || Phone.listener == null || !Phone.hasAccess(context)) return
+    disconnect()
+    generation = if (generation == Int.MAX_VALUE) 1 else generation + 1
+    val session = BleSession(context, handler, generation, { snapshot = it }, { lost(false, it) })
+    ble = session
+    session.start()
+  }
+
+  fun approveBle(id: Int) { ble?.approve(id) }
+
   private var socket: WebSocket? = null
   private var code: String? = null
   private var retry = false
@@ -73,6 +88,8 @@ internal class PhoneRelay(private val handler: Handler) {
   fun disconnect() = lost(false, "")
 
   private fun lost(transient: Boolean, error: String = "Gateway unavailable. Check Wi-Fi and the laptop.") {
+    ble?.close()
+    ble = null
     handler.removeCallbacks(reconnect)
     handler.removeCallbacks(watchdog)
     socket?.cancel()
@@ -156,6 +173,7 @@ internal class PhoneRelay(private val handler: Handler) {
   }
 
   fun update() {
+    ble?.let { it.pump(); return }
     if (phase != "connected") return
     val frame = Phone.frame
     val data = JSONObject().put("type", "media").put("revision", frame.revision)
@@ -164,10 +182,12 @@ internal class PhoneRelay(private val handler: Handler) {
   }
 
   fun selectMode(mode: String) {
+    ble?.let { it.select(mode); return }
     if (mode == "cats" || mode == "music") sendCommand("set_view", "mode", mode)
   }
 
   fun selectCat(cat: String) {
+    ble?.let { it.select(cat); return }
     if (device?.optBoolean("canSetCat") == true && cat in listOf("scuba", "banana", "happy"))
       sendCommand("set_cat", "cat", cat)
   }

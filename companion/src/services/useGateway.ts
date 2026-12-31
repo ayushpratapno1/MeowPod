@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState, Platform, PermissionsAndroid } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
 import type { CatId, ViewMode } from '../types/model';
 import { useWebGateway } from './useWebGateway';
@@ -7,6 +7,8 @@ import { phoneState } from './phone';
 
 type PhotoAction = 'upload' | 'show' | 'clear' | 'cancel';
 type Reader = {
+  scanBle: () => Promise<void>;
+  approveBle: (session:number) => Promise<void>;
   scanPairing: () => Promise<string | null>;
   adjustPhoto: (id: string) => Promise<string | null>;
   discardPhoto: (id: string) => void;
@@ -66,9 +68,28 @@ export function useGateway(autoReconnect: boolean) {
     setError('');
     action?.catch(() => setError('Android could not complete this action. Check notification access in Settings.'));
   }
+  async function scanBle() {
+    if (!reader) return;
+    setError('');
+    try {
+      const p = PermissionsAndroid.PERMISSIONS;
+      const permissions = Number(Platform.Version) >= 31
+        ? [p.BLUETOOTH_SCAN, p.BLUETOOTH_CONNECT] : [p.ACCESS_FINE_LOCATION];
+      const results = await PermissionsAndroid.requestMultiple(permissions);
+      if (permissions.some(key => results[key] !== PermissionsAndroid.RESULTS.GRANTED)) {
+        setError('Allow Bluetooth discovery in Android settings to scan. QR pairing remains available.');
+        return;
+      }
+      await reader.scanBle();
+    } catch {
+      setError('Could not start Bluetooth discovery. Check permissions and Bluetooth.');
+    }
+  }
   return {
     ...phone, error: error || phone.error, supported:!!reader,
     phone: { ...phone,
+      scanBle: reader?.scanBle ? scanBle : null,
+      approveBle: (session:number) => perform(reader?.approveBle(session)),
       scanPairing: reader?.scanPairing ? () => reader.scanPairing() : null,
       adjustPhoto: (id:string) => reader?.adjustPhoto(id),
       pickPhoto: reader?.pickPhoto ? () => reader.pickPhoto() : null,

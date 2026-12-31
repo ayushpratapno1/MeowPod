@@ -87,3 +87,17 @@ test('only a matching confirmed upload appears and identical pixels cannot repla
   assert.equal(phoneState({...frame,relay:{...relay,device:{...relay.device,hasPhoto:false}}},first).confirmedPhoto,null);
   assert.equal(phoneState(frame,first).confirmedPhoto,null);
 });
+
+
+test('direct BLE requires confirmation and clears the session on access loss',()=>{
+  const relay = {session:7,ble:'confirm',phase:'connecting'} as const;
+  const confirm = phoneState({...frame,relay});
+  assert.equal(confirm.session,7);
+  assert.equal(confirm.ble,'confirm');
+  assert.equal(confirm.snapshot,null);
+  const device = {...EMPTY_GATEWAY,connected:true,window:1,artwork:'missing',metadataAck:true};
+  const direct = phoneState({...frame,relay:{...relay,device,phase:'connected',ble:'sharing',revision:12}});
+  assert.equal(direct.snapshot?.device.metadataAck,true);
+  assert.equal(direct.snapshot?.device.canPhoto,false);
+  assert.equal(phoneState({...frame,relay,access:'denied'},direct).ble,undefined);
+});

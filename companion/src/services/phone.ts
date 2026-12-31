@@ -19,11 +19,12 @@ export function matchesPod(draft?:PhotoFrame | null, confirmed?:PhotoFrame | nul
   return !!draft && !!confirmed && draft.pixels === confirmed.pixels;
 }
 
+export type BleStage = 'scanning' | 'connecting' | 'pairing' | 'confirm' | 'sharing';
 type Frame = {
   appVersion?: string;
   photo?: PhotoFrame;
   revision: number; access: Access; media?: NativeTrack | null;
-  relay?: { photoId?: string; phase?: GatewayPhase; pending?: string; percent?: number; result?: string; error?: string;
+  relay?: { ble?: BleStage; session?: number; photoId?: string; phase?: GatewayPhase; pending?: string; percent?: number; result?: string; error?: string;
     device?: unknown; revision?: number };
 };
 
@@ -62,6 +63,7 @@ export function phoneState(frame: Frame, previous?: { confirmedPhoto?:PhotoFrame
   const confirmedPhoto = id && frame.photo?.id === id ? frame.photo
     : id && previous?.confirmedPhoto?.id === id ? previous.confirmedPhoto : null;
   return {
+    ble:relay?.ble, session:relay?.session,
     appVersion:frame.appVersion, confirmedPhoto,
     revision: frame.revision, media, access: frame.access, player: track ? providerName(track.source) : '',
     phase, snapshot, error: relay?.error ?? '', result: relay?.result ?? '',
