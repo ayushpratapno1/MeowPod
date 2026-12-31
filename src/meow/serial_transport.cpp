@@ -38,15 +38,29 @@ void sendArtDisplayed(uint32_t artId,uint32_t trackId){linkPrint("MP EVENT ART_D
 void pollLink(){
 #ifdef MEOW_BLE
  if(ble::ended()){linkParser.reset();releaseHost();ble::restart();}
- auto& input=ble::input;
+ size_t waiting=ble::available();
 #else
- auto& input=Serial;
+ int waiting=Serial.available();
 #endif
- int waiting=input.available();if(waiting>0&&uint32_t(waiting)>rxPeak)rxPeak=uint32_t(waiting);
- uint32_t now=millis();linkParser.tick(now);
- for(unsigned i=0;i<1024&&input.available();i++){
-  int b=input.read();if(b>=0)linkParser.feed(uint8_t(b),millis(),handlePacket,[](uint16_t seq,const char* why){sendAck(seq,false,why);});
+ if(waiting>0&&uint32_t(waiting)>rxPeak)rxPeak=uint32_t(waiting);
+ linkParser.tick(millis());
+ auto feed=[](uint8_t b){
+  linkParser.feed(b,millis(),handlePacket,[](uint16_t seq,const char* why){sendAck(seq,false,why);});
+ };
+#ifdef MEOW_BLE
+ // Drain only the current backlog. Leave new writes for the next display tick.
+ uint8_t chunk[64];
+ while(waiting&&!ble::ended()){
+  size_t count=ble::receive(chunk,waiting<sizeof(chunk)?waiting:sizeof(chunk));
+  if(!count)break;
+  for(size_t i=0;i<count&&!ble::ended();++i)feed(chunk[i]);
+  waiting-=count;
  }
+#else
+ for(unsigned i=0;i<1024&&Serial.available();i++){
+  int b=Serial.read();if(b>=0)feed(uint8_t(b));
+ }
+#endif
  checkHostTimeout();
 }
 

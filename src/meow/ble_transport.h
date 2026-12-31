@@ -1,4 +1,5 @@
 #pragma once
+#include "MeowLink.h"
 #include <NimBLEDevice.h>
 #include <atomic>
 #include <esp_system.h>
@@ -15,14 +16,12 @@ static SemaphoreHandle_t ack;
 static NimBLECharacteristic* tx;
 static uint32_t pin;
 
-struct Input {
- size_t available(){return rx ? xStreamBufferBytesAvailable(rx) : 0;}
- int read(){
-  uint8_t b;
-  return xStreamBufferReceive(rx,&b,1,0)==1 ? b : -1;
- }
-};
-static Input input;
+// One unacknowledged V1 frame: magic, header, payload and CRC.
+static constexpr size_t rxCapacity=2+6+MeowLink::MAX_PAYLOAD+4;
+static size_t available(){return rx ? xStreamBufferBytesAvailable(rx) : 0;}
+static size_t receive(uint8_t* bytes,size_t capacity){
+ return rx && !closed ? xStreamBufferReceive(rx,bytes,capacity,0) : 0;
+}
 
 class Server : public NimBLEServerCallbacks {
  void onConnect(NimBLEServer* server,NimBLEConnInfo& info) override {
@@ -47,7 +46,7 @@ class Channel : public NimBLECharacteristicCallbacks {
   if(peer==info.getConnHandle())ready=(mode&2)!=0;
  }
  void onWrite(NimBLECharacteristic* c,NimBLEConnInfo& info) override {
-  if(peer!=info.getConnHandle())return;
+  if(closed||peer!=info.getConnHandle())return;
   auto bytes=c->getValue();
   if(!ready||!info.isEncrypted()||!info.isAuthenticated()||
      xStreamBufferSend(rx,bytes.data(),bytes.size(),0)!=bytes.size())
@@ -70,9 +69,14 @@ static void restart(){
 }
 static bool ended(){return closed.load();}
 static void begin(){
- rx=xStreamBufferCreate(2048,1);
+ rx=xStreamBufferCreate(rxCapacity,1);
  ack=xSemaphoreCreateBinary();
- if(!rx||!ack||!NimBLEDevice::init("MeowPod")){Serial.println("BLE unavailable");return;}
+ if(!rx||!ack||!NimBLEDevice::init("MeowPod")){
+  if(rx){vStreamBufferDelete(rx);rx=nullptr;}
+  if(ack){vSemaphoreDelete(ack);ack=nullptr;}
+  Serial.println("BLE unavailable");
+  return;
+ }
  NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_ONLY);
  NimBLEDevice::setSecurityAuth(false,true,true);
  static Server callbacks;
@@ -95,9 +99,12 @@ static void send(const uint8_t* data,size_t n){
  auto info=NimBLEDevice::getServer()->getPeerInfoByHandle(id);
  if(!info.isEncrypted()||!info.isAuthenticated())return;
  const size_t limit=info.getMTU()>23 ? info.getMTU()-3 : 20;
+ const uint32_t started=millis();
  while(n && ready && !closed){
   size_t count=n<limit?n:limit;
-  if(!tx->indicate(data,count,id)||!xSemaphoreTake(ack,pdMS_TO_TICKS(1500))||!ready){
+  const uint32_t elapsed=millis()-started;
+  if(elapsed>=1500||!tx->indicate(data,count,id)||
+     !xSemaphoreTake(ack,pdMS_TO_TICKS(1500-elapsed))||!ready){
    ready=false;
    NimBLEDevice::getServer()->disconnect(id);
    return;
