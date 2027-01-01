@@ -141,7 +141,7 @@ class GatewayState:
                 # Require an authoritative readback even if the change event was lost.
                 report = session.display()
                 self.observe_display(report)
-                confirmed = report[2] == mode
+                confirmed = self.cat == mode
                 future.set_result((confirmed, "Cat confirmed" if confirmed else "Cat selection changed"))
                 return
             session.view(mode == "music")
@@ -211,11 +211,9 @@ class GatewayLink(Link):
                             self.gateway.observe_display(parse_display(event, "STATE_CHANGED"), fields[-1] == "1")
                         except ProtocolError:
                             self.diagnostic("Ignoring malformed display event")
-                    if len(fields) == 3 and fields[0] == "ART_DISPLAYED":
-                        try:
-                            self.gateway.displayed = (int(fields[2]), int(fields[1]))  # wire: artId trackId
-                        except ValueError:
-                            pass
+                    if (self.gateway.art and fields == ["ART_DISPLAYED", str(self.gateway.art),
+                                                       str(self.gateway.track)]):
+                        self.gateway.displayed = (self.gateway.track, self.gateway.art)
                 self.events.clear()
 
     def upload(self, art_id, raw, **kwargs):

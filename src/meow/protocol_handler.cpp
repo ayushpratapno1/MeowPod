@@ -179,9 +179,14 @@ void releaseHost(){
  subscribed=false;
  if(host.active){photo.abort();host.active=false;app.automatic=false;clearTrack();}
 }
-void checkHostTimeout(){
- if(photo.pending&&millis()-photo.lastChunk>HOST_TIMEOUT)photo.abort();
- if(host.active&&millis()-host.lastSeen>HOST_TIMEOUT){hostTimeouts++;photo.abort();host.active=false;app.automatic=false;clearTrack();sendEvent("TIMEOUT");}
+bool checkHostTimeout(){
+ const uint32_t now=millis();
+ if(photo.pending&&now-photo.lastChunk>HOST_TIMEOUT)photo.abort();
+ if(!host.active||now-host.lastSeen<=HOST_TIMEOUT)return false;
+ hostTimeouts++;
+ releaseHost();
+ sendEvent("TIMEOUT");
+ return true;
 }
 
 } // namespace meow

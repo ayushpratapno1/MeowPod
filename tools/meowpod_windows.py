@@ -283,6 +283,7 @@ class WindowsSource:
                 try:
                     raw = await asyncio.wait_for(thumbnail_bytes(props.thumbnail), 3)
                     art = await asyncio.to_thread(self.thumbnails.convert, raw)
+                    del raw  # Release the source thumbnail before waiting for fresh metadata.
                 except (OSError, ValueError, RuntimeError, TimeoutError, Image.DecompressionBombError) as exc:
                     print(f"Artwork unavailable: {exc}", flush=True)
                 else:
@@ -342,6 +343,7 @@ class Mirror:
             max(0, now - self.sent_at) * 1000 if self.sent_playing else 0
         ), media.duration)
         if (media.playing != self.sent_playing or abs(position - predicted) >= DRIFT_MS
+                or (not media.playing and position // 1000 != self.sent_position // 1000)
                 or (media.playing and now - self.sent_at >= STATE_SYNC_SECONDS)):
             self.link.request(Cmd.STATE, struct.pack("<IIB", media.track_id, position, int(media.playing)))
             self.record(position, media.playing, now)
@@ -513,8 +515,9 @@ async def observe(source, latest, monitor=False):
         nonlocal last_report, last_seen, last_log
         latest.publish(media)
         last_seen = time.monotonic()
-        report = (media.identity, media.duration, media.playing, bool(media.art[0]))
-        if report != last_report or (monitor and last_seen - last_log >= 2):
+        paused_second = media.position // 1000 if monitor and not media.playing else None
+        report = (media.identity, media.duration, media.playing, bool(media.art[0]), paused_second)
+        if report != last_report or (monitor and media.playing and last_seen - last_log >= 2):
             total = f"{media.duration // 1000}s" if media.duration else "unknown"
             print(f"{'Playing' if media.playing else 'Paused'}: {media.title} — "
                   f"{media.artist} | {media.current(last_seen) // 1000}s / {total} "

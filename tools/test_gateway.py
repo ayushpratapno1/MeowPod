@@ -94,6 +94,11 @@ class StateTests(unittest.TestCase):
         self.state.apply(session)
         self.assertFalse(future.result()[0])
         self.assertEqual(self.state.cat, "scuba")
+        session.display.return_value = (1, "music", "happy")  # Delayed readback.
+        future = self.state.submit("happy")
+        self.state.apply(session)
+        self.assertFalse(future.result()[0])
+        self.assertEqual(self.state.cat, "scuba")
         session.view.assert_not_called()
         self.state.link_status(False)
         self.assertFalse(self.state.snapshot(None)["canSetCat"])
@@ -172,11 +177,15 @@ class StateTests(unittest.TestCase):
             b"MP ACK 1 OK TRACK\n",
             f"MP EVENT ART_DISPLAYED {m.art[0]} {m.track_id}\n".encode(),
             b"MP ACK 2 OK DONE\n",
+            f"MP EVENT ART_DISPLAYED {m.art[0]} {m.track_id + 1}\n".encode(),
+            b"MP ACK 3 OK DONE\n",
         ]
         link.request(Cmd.TRACK, payload)
         self.assertTrue(self.state.snapshot(m)["metadataAck"])
         self.assertFalse(self.state.snapshot(m)["displayed"])
         link.request(Cmd.PING)
+        self.assertTrue(self.state.snapshot(m)["displayed"])
+        link.request(Cmd.PING)  # A delayed event from a different track cannot undo this.
         self.assertTrue(self.state.snapshot(m)["displayed"])
         link.close()
 

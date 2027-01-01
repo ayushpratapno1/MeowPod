@@ -47,13 +47,19 @@ class Pod:
         assert self.partial == frame(cmd, seq, payload)
         self.partial.clear()
         self.commands.append((cmd, payload))
+        self.respond(cmd, seq, payload)
+
+    def respond(self, cmd, seq, payload):
         result = {Cmd.HELLO: "V1_PACK_W4", Cmd.CAPABILITIES: "CAPS 1 520 4 32 160 160",
                   Cmd.TRACK: "TRACK", Cmd.ART_END: "ART_READY"}.get(cmd, "DONE")
         if cmd == Cmd.ART_CHUNK:
             _, offset = struct.unpack_from("<II", payload)
             assert offset == len(self.cover)
             self.cover.extend(payload[8:])
-        ack = f"MP ACK {seq} OK {result}\r\n".encode()
+        self.ack(seq, result)
+
+    def ack(self, seq, result, status="OK"):
+        ack = f"MP ACK {seq} {status} {result}\r\n".encode()
         self.reply(None, ack[:5])
         self.reply(None, ack[5:])
 

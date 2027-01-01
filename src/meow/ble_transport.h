@@ -20,7 +20,7 @@ static uint32_t pin;
 static constexpr size_t rxCapacity=2+6+MeowLink::MAX_PAYLOAD+4;
 static size_t available(){return rx ? xStreamBufferBytesAvailable(rx) : 0;}
 static size_t receive(uint8_t* bytes,size_t capacity){
- return rx && !closed ? xStreamBufferReceive(rx,bytes,capacity,0) : 0;
+ return rx && ready && !closed ? xStreamBufferReceive(rx,bytes,capacity,0) : 0;
 }
 
 class Server : public NimBLEServerCallbacks {
@@ -32,8 +32,8 @@ class Server : public NimBLEServerCallbacks {
  void onDisconnect(NimBLEServer*,NimBLEConnInfo& info,int) override {
   if(peer==info.getConnHandle()){
    ready=false;
-   closed=true;
    xSemaphoreGive(ack);
+   closed=true; // Publish only after waking any pending indication.
   }
  }
  uint32_t onPassKeyDisplay() override {
@@ -48,11 +48,17 @@ class Channel : public NimBLECharacteristicCallbacks {
  void onWrite(NimBLECharacteristic* c,NimBLEConnInfo& info) override {
   if(closed||peer!=info.getConnHandle())return;
   auto bytes=c->getValue();
-  if(!ready||!info.isEncrypted()||!info.isAuthenticated()||
-     xStreamBufferSend(rx,bytes.data(),bytes.size(),0)!=bytes.size())
+  // A zero-wait stream send may enqueue a prefix. Reserve room for the
+  // entire fragment first. Only the NimBLE callback writes to this buffer.
+  if(!ready||!info.isEncrypted()||!info.isAuthenticated()||!bytes.size()||
+     bytes.size()>xStreamBufferSpacesAvailable(rx)||
+     xStreamBufferSend(rx,bytes.data(),bytes.size(),0)!=bytes.size()){
+   ready=false;
    NimBLEDevice::getServer()->disconnect(info.getConnHandle());
+  }
  }
  void onStatus(NimBLECharacteristic*,int status) override {
+  if(!ready||closed)return;
   if(status!=BLE_HS_EDONE && status!=0)ready=false;
   xSemaphoreGive(ack);
  }
@@ -68,6 +74,11 @@ static void restart(){
  if(!NimBLEDevice::startAdvertising())Serial.println("BLE advertising failed");
 }
 static bool ended(){return closed.load();}
+static void disconnectPeer(){
+ const uint16_t id=peer;
+ ready=false;
+ if(id!=none&&!closed)NimBLEDevice::getServer()->disconnect(id);
+}
 static void begin(){
  rx=xStreamBufferCreate(rxCapacity,1);
  ack=xSemaphoreCreateBinary();
@@ -105,8 +116,7 @@ static void send(const uint8_t* data,size_t n){
   const uint32_t elapsed=millis()-started;
   if(elapsed>=1500||!tx->indicate(data,count,id)||
      !xSemaphoreTake(ack,pdMS_TO_TICKS(1500-elapsed))||!ready){
-   ready=false;
-   NimBLEDevice::getServer()->disconnect(id);
+   disconnectPeer();
    return;
   }
   data+=count;

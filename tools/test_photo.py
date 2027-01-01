@@ -74,6 +74,20 @@ class PhotoTests(unittest.TestCase):
         self.assertEqual(len(progress),66)
         self.assertEqual(progress[-1],BYTES)
 
+    def test_invalid_recovery_status_aborts_cleanly(self):
+        class BrokenStatus(Device):
+            def request(self, cmd, payload=b"", timeout=12):
+                if cmd == Cmd.PHOTO_STATUS:
+                    return report
+                return super().request(cmd, payload, timeout)
+
+        for report in ("PHOTO ? 23 0 0", "PHOTO 0 23 1 0", "PHOTO 0 4294967296 0 0",
+                       "PHOTO 0 23 33602 0", "PHOTO 23 23 0 0", "PHOTO 0 0 512 0"):
+            link = BrokenStatus()
+            with self.subTest(report=report), self.assertRaisesRegex(ProtocolError, "photo status"):
+                upload_photo(link, bytes(BYTES))
+            self.assertFalse(link.pending)
+
     def test_cancel_and_legacy(self):
         link = Device()
         with self.assertRaises(InterruptedError):

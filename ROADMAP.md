@@ -2,7 +2,7 @@
 
 [V0.8.2 stable](CHANGELOG.md) · [Getting started and commands](README.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**Current status** — V0.8.2 is stable. V0.9 Phase 4 is underway on beta with [hardware-free BLE development](docs/ble.md). Physical validation follows component purchase.
+**Current status** — V0.8.2 is stable. V0.9 Phase 5 is on beta with [hardware-free BLE development](docs/ble.md). Physical validation follows component purchase.
 
 ## Product direction and scope
 
@@ -136,7 +136,7 @@ V0.8.2 supports temporary still images. Full Unicode remains an open decision.
 
 | Target | Achievement | Status |
 | --- | --- | --- |
-| V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Phase 4 in progress |
+| V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Phase 5 · Bench tests pending |
 | V0.9.1 | Portable power, controls and enclosure | Planned; physical validation required |
 | V1.0 | Complete portable MeowPod release | Planned |
 
@@ -168,6 +168,13 @@ Milestones may be split into smaller beta or patch versions after testing. Do no
 - [x] Add service discovery and the shared Bluetooth option to the Windows bridge and web gateway. Keep serial and Wokwi available.
 - [x] Exercise artwork, playback state, peer selection, cancellation and reconnect behavior with an in-memory Pod. Add optional metadata-only operation.
 - [ ] Verify the [Windows bench checklist](docs/ble.md#phase-4--windows-playback-over-bluetooth) with real hardware.
+
+**Phase 5 · Recovery and memory use**
+
+- [x] Confirm Windows metadata, progress and pause in Comet using the maintainer's monitor run. Suppress repeated identical pause reports.
+- [x] Exercise interrupted uploads, malformed responses, rapid skips, sequence wrap and session cleanup with a [simulated Pod](docs/ble.md#phase-5--recovery-and-memory-tests).
+- [x] Reduce peak host allocations during RGB565 conversion, bound pending events and reject partial BLE writes on overflow.
+- [ ] Repeat loss, timeout, recovery and sustained playback tests on an ESP32-C3. Record actual heap and radio behavior.
 
 **Physical bring-up (USB powered)**
 

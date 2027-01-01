@@ -24,5 +24,14 @@ int main(){
  send({77,80,1,2,42});now+=1600;send(b);assert(good==4);
  assert(parser.stats.valid==4&&parser.stats.crcErrors==1&&parser.stats.headerErrors==1&&parser.stats.timeouts==1);
  send({0,1,77,77,0});assert(parser.stats.noise>=5);
+ // A disconnect at any byte must not affect the next peer, even if the
+ // sequence number is reused immediately and no parser timeout has elapsed.
+ for(size_t cut=1;cut<b.size();++cut){
+  parser.reset();
+  for(size_t i=0;i<cut;++i)parser.feed(b[i],now++,handler,error);
+  parser.reset();
+  send(b);
+  assert(good==4+int(cut)&&bad==2);
+ }
  puts("MeowLink parser tests passed");
 }

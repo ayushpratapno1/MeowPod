@@ -78,3 +78,27 @@ The test uses an in-memory peripheral. It checks real MeowLink frames, fragmente
 A Windows bridge process sticks to the first connected address. After a failure it closes the old session and negotiates again before sending the latest playback snapshot. If the address changes, stop the process, rescan and explicitly select the new address. To switch to Android, stop Windows first to prevent automatic reconnection. To return to serial, stop BLE, use the corresponding serial firmware and restart with `--port COM3` or use the default Wokwi endpoint. No automatic fallback sends playback to a different transport.
 
 BLE limits artwork to one outstanding request even when a Pod advertises a larger window. Metadata-only mode skips thumbnail reads and conversion entirely. Discovery, Windows pairing prompts, radio performance and long-running reconnects still require a physical Pod.
+
+## Phase 5 · Recovery and memory tests
+
+From a beta checkout with the Python test dependencies installed, run these checks without a radio.
+
+```powershell
+python -m unittest discover -s tools -p test_ble_faults.py -v
+python -m unittest discover -s tools -p test_protocol_resume.py -v
+python tools/meowpod_windows.py --monitor --metadata-only
+```
+
+In monitor mode, pause playback for ten seconds. Expect one pause report. Seek while paused and check that the new second appears. Resume playback to restore periodic updates. Metadata-only mode skips artwork, so `artwork=False` is expected.
+
+The simulated peripheral uses MTU 23, fragmented replies and a sequence counter near wraparound. It drops acknowledgements, rejects two separate chunks, disconnects during upload and publishes 10,000 track changes during one transfer. The native parser test resets the session at every split of a 532-byte frame.
+
+- A missing start acknowledgement triggers an artwork status query on resume-capable devices. Only an absent transaction permits a new start. An existing transaction must have a verified zero offset or be cached.
+- Resume requires a matching CRC at a submitted packet boundary. A second failed attempt at the same boundary aborts the transaction. Completion requires `ART_READY` or a matching cache confirmation.
+- The host limits pending events to 64. An overflow fails the session. Reconnect with a fresh HELLO and the latest track. The BLE firmware checks space before accepting a fragment and disconnects an active host that exceeds the 15-second lease.
+
+### Local measurements
+
+On Linux with Python 3.12 and Pillow 13, one warmed-up `prepare_art()` call on the generated cover peaked at 3,294,224 Python-traced bytes before the change and 157,223 after it. The 51,200 output bytes matched exactly. To repeat, warm up once, run `gc.collect()`, start `tracemalloc`, call `prepare_art()` and read `tracemalloc.get_traced_memory()[1]`. This measures Python allocations for that conversion only.
+
+In a separate simulated run, 100 connection cycles after warm-up completed 200 PINGs each. After closing and collecting garbage, only the main thread remained and no old port or simulated peripheral remained reachable. The board still needs a sustained playback test, interruption during a real indication, lease expiry with a silent central, reconnection to the same Pod, and minimum free heap and transfer timing measurements.

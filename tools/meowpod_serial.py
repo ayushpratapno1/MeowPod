@@ -1,9 +1,12 @@
 """MeowPod V0.7 serial test client for MeowLink V1. No streaming-service credentials required."""
 import argparse
-import secrets
+from array import array
 import io
+import re
+import secrets
 import shlex
 import struct
+import sys
 import threading
 import time
 import unicodedata
@@ -20,6 +23,7 @@ ART_SIZE = 51_200
 # original 13s budget, below the device's 15s host lease.
 ART_ACK_TIMEOUT = 4
 ART_STATUS_TIMEOUT = 9
+MAX_PENDING_EVENTS = 64
 SERVICES = {"spotify": 0, "youtube": 1, "apple": 2, "other": 3}
 
 class Cmd(IntEnum):
@@ -58,10 +62,12 @@ def prepare_art(path=None):
     tiny=image.resize((32,32),Image.Resampling.BOX)
     colors=tiny.quantize(colors=8).convert("RGB").getcolors(1024)
     _,rgb=max(colors,key=lambda x:x[0])
-    # Pillow >= 12.1 exposes get_flattened_data; retain older Pillow support.
-    data=image.get_flattened_data() if hasattr(image,"get_flattened_data") else image.getdata()
-    pixels=[rgb565(*p) for p in data]
-    raw=struct.pack("<25600H",*pixels)
+    # Pack directly into 16-bit storage without retaining 25,600 Python tuples
+    # and integers. MeowLink pixels are always little endian.
+    pixels=array("H",(rgb565(r,g,b) for r,g,b in struct.iter_unpack("BBB",image.tobytes())))
+    if sys.byteorder=="big":
+        pixels.byteswap()
+    raw=pixels.tobytes()
     ident=zlib.crc32(raw)
     if not ident:
         raise ValueError("Artwork CRC 0 is reserved for no cover")
@@ -174,9 +180,10 @@ def resume_index(reply,raw,commands):
     fields=reply.split()
     if len(fields)!=3 or fields[0]!="OFFSET":
         raise ProtocolError("No resumable artwork transaction")
-    try:offset=int(fields[1]);prefix_crc=int(fields[2],16)
-    except ValueError as exc:raise ProtocolError("Invalid artwork status") from exc
-    if not 0<=offset<=len(raw) or not 0<=prefix_crc<=0xffffffff or zlib.crc32(raw[:offset])!=prefix_crc:
+    if not re.fullmatch(r"[0-9]{1,5}",fields[1]) or not re.fullmatch(r"[0-9A-Fa-f]{8}",fields[2]):
+        raise ProtocolError("Invalid artwork status")
+    offset=int(fields[1]);prefix_crc=int(fields[2],16)
+    if offset>len(raw) or zlib.crc32(memoryview(raw)[:offset])!=prefix_crc:
         raise ProtocolError("Artwork prefix verification failed")
     if offset==len(raw):return len(commands)
     for i,(_,payload) in enumerate(commands):
@@ -252,14 +259,16 @@ class Link:
                 if not self.partial.endswith(b"\n"):continue
                 line=self.partial.decode("utf-8","replace").strip();self.partial.clear()
                 if line.startswith("MP EVENT "):
+                    if len(line)>288 or len(self.events)>=MAX_PENDING_EVENTS:
+                        raise ConnectionError("MeowLink event buffer overflow")
                     event=line[9:];self.events.append(event);self.diagnostic(line)
                 elif line.startswith("MP ACK "):
                     self.diagnostic(line)
                     fields=line.split(maxsplit=4)
                     if len(fields)!=5:continue
-                    try:seq=int(fields[2])
-                    except ValueError:continue
-                    if seq not in pending:continue
+                    if not re.fullmatch(r"[0-9]{1,5}",fields[2]) or fields[3] not in ("OK","ERR"):continue
+                    seq=int(fields[2])
+                    if seq not in pending or fields[2]!=str(seq):continue
                     cmd=pending.pop(seq)
                     if fields[3]!="OK":
                         failures.append(f"{cmd.name}: {fields[4]}")
@@ -288,18 +297,39 @@ class Link:
             if checkpoint:
                 checkpoint()
             payload = struct.pack("<I", art_id)
-            if self.request(Cmd.ART_BEGIN, payload) == "CACHED":
-                return False
             wire_bytes = sum(len(data) + 12 for _, data in commands)
-            print(f"Artwork transfer: {len(commands)} packets, {wire_bytes:,} framed bytes, "
-                  f"window={self.window}.", flush=True)
             index = probes = confirmed = sent = 0
-            ack_timeout = ART_ACK_TIMEOUT if allow_resume and self.features & FEATURE_RESUME else 8
-            partial_retry = end_retry = False
+            resumable = allow_resume and self.features & FEATURE_RESUME
+            ack_timeout = ART_ACK_TIMEOUT if resumable else 8
+            retried_at = None
+            end_retry = False
             completed = False
+            cached = False
             # Each confirmed window advances index. Only one partial retry
             # and one retry of the final command can run without progress.
             try:
+                try:
+                    begin = self.request(Cmd.ART_BEGIN, payload, timeout=ack_timeout)
+                except TimeoutError:
+                    if not resumable:
+                        raise
+                    probes += 1
+                    self.last_upload_recovered = True
+                    begin = self.request(Cmd.ART_STATUS, payload, timeout=ART_STATUS_TIMEOUT)
+                    if begin == "NONE":
+                        # No transaction exists. Reissue the start only once.
+                        begin = self.request(Cmd.ART_BEGIN, payload, timeout=ack_timeout)
+                    elif begin != "CACHED":
+                        if resume_index(begin, raw, commands) != 0:
+                            raise ProtocolError("Unexpected artwork offset after ART_BEGIN")
+                        begin = "DONE"
+                if begin == "CACHED":
+                    cached = True
+                    return False
+                if begin != "DONE":
+                    raise ProtocolError("Invalid ART_BEGIN response")
+                print(f"Artwork transfer: {len(commands)} packets, {wire_bytes:,} framed bytes, "
+                      f"window={self.window}.", flush=True)
                 while True:
                     # Keep state updates outside the artwork recovery handler.
                     # A failed STATE must not be interpreted as a lost chunk.
@@ -309,7 +339,8 @@ class Link:
                     end = min(index + self.window, len(commands))
                     try:
                         if final:
-                            self.request(Cmd.ART_END, payload, timeout=ack_timeout)
+                            if self.request(Cmd.ART_END, payload, timeout=ack_timeout) != "ART_READY":
+                                raise ProtocolError("Artwork verification unconfirmed")
                             break
                         batch = commands[index:end]
                         sent += sum(len(data) + 12 for _, data in batch)
@@ -317,7 +348,7 @@ class Link:
                         index = end
                         continue
                     except (TimeoutError, ProtocolError) as exc:
-                        if not allow_resume or not self.features & FEATURE_RESUME:
+                        if not resumable:
                             raise
                         probes += 1
                         self.last_upload_recovered = True
@@ -342,9 +373,9 @@ class Link:
                             message = (f"Artwork ACK delayed: device verified packets through "
                                        f"{accepted}/{len(commands)}. Keeping window={self.window}.")
                         else:
-                            if partial_retry:
+                            if retried_at == accepted:
                                 raise
-                            partial_retry = True
+                            retried_at = accepted
                             self.window = 1
                             message = (f"Artwork interrupted: {exc}. Resuming at "
                                        f"{int(status.split()[1]):,}/{len(raw):,} decoded bytes "
@@ -353,17 +384,18 @@ class Link:
                         self.diagnostic(message)
                         index = accepted
                 completed = True
-            except Exception:
+            except (Exception, KeyboardInterrupt):
                 try:
                     self.request(Cmd.ART_ABORT, timeout=3)
                 except (OSError, ProtocolError):
                     pass
                 raise
             finally:
-                self.diagnostic(f"ART_METRICS id={art_id} completed={int(completed)} plan_ms={1000*(planned-started):.1f} "
-                                f"transfer_ms={1000*(time.monotonic()-planned):.1f} "
-                                f"planned_bytes={wire_bytes} submitted_bytes={sent} probes={probes} "
-                                f"confirmed_windows={confirmed} end_window={self.window}")
+                if not cached and self.verbose:
+                    self.diagnostic(f"ART_METRICS id={art_id} completed={int(completed)} plan_ms={1000*(planned-started):.1f} "
+                                    f"transfer_ms={1000*(time.monotonic()-planned):.1f} "
+                                    f"planned_bytes={wire_bytes} submitted_bytes={sent} probes={probes} "
+                                    f"confirmed_windows={confirmed} end_window={self.window}")
             return True
 
 MAX_PHOTO_CHUNK = 512
@@ -382,7 +414,13 @@ def upload_photo(link, raw, progress=None, cancelled=None):
         fields = link.request(Cmd.PHOTO_STATUS, timeout=6).split()
         if len(fields) != 5 or fields[0] != "PHOTO" or fields[4] not in ("0", "1"):
             raise ProtocolError("Invalid photo status")
-        return tuple(map(int, fields[1:]))
+        if any(not re.fullmatch(r"[0-9]{1,10}", field) for field in fields[1:4]):
+            raise ProtocolError("Invalid photo status")
+        active, pending, offset, drawn = map(int, fields[1:])
+        if (max(active, pending) > 0xffffffff or offset > BYTES or offset % 2
+                or (offset and not pending) or (pending and pending == active) or (drawn and not active)):
+            raise ProtocolError("Inconsistent photo status")
+        return active, pending, offset, drawn
 
     with link.lock:
         try:

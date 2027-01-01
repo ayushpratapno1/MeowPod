@@ -124,9 +124,12 @@ class BlePort:
             raise ValueError("MeowLink replies use LF")
         self._check()
         try:
-            return self.lines.get(timeout=0.2)
+            line = self.lines.get(timeout=0.2)
         except queue.Empty:
-            return b""
+            line = b""
+        # A disconnect or queue overflow can race a blocked read.
+        self._check()
+        return line
 
     def close(self):
         if self.loop.is_closed():
@@ -139,3 +142,10 @@ class BlePort:
             self.loop.call_soon_threadsafe(self.loop.stop)
             self.thread.join()
             self.loop.close()
+            self.client = None
+            self.partial.clear()
+            while True:
+                try:
+                    self.lines.get_nowait()
+                except queue.Empty:
+                    break

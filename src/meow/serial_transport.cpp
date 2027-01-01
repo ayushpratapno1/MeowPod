@@ -56,12 +56,14 @@ void pollLink(){
   for(size_t i=0;i<count&&!ble::ended();++i)feed(chunk[i]);
   waiting-=count;
  }
+ // A silent but still connected central otherwise occupies the only slot.
+ if(checkHostTimeout())ble::disconnectPeer();
 #else
  for(unsigned i=0;i<1024&&Serial.available();i++){
   int b=Serial.read();if(b>=0)feed(uint8_t(b));
  }
-#endif
  checkHostTimeout();
+#endif
 }
 
 } // namespace meow

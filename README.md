@@ -1,6 +1,6 @@
 # MeowPod · Android and Windows companion
 
-[V0.9 Phase 4 · Windows and Android BLE beta and tests](docs/ble.md)
+[V0.9 Phase 5 · BLE recovery and memory tests](docs/ble.md)
 
 [V0.8.2 release notes](CHANGELOG.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml)
 
