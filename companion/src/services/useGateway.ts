@@ -36,6 +36,8 @@ export function useGateway(autoReconnect: boolean) {
   useEffect(() => {
     if (!reader) return;
     const native = reader;
+    // Repeated idle snapshots are byte-identical. Never retain large photo or cover payloads here.
+    let previousRaw = '';
     let running = false;
     let disposed = false;
     async function refresh() {
@@ -43,12 +45,13 @@ export function useGateway(autoReconnect: boolean) {
       running = true;
       try {
         const raw = await native.read(latest.current.revision, latest.current.confirmedPhoto?.id ?? '');
-        if (!disposed) {
+        if (!disposed && raw !== previousRaw) {
           latest.current = phoneState(JSON.parse(raw), latest.current);
+          previousRaw = raw.length <= 2048 ? raw : '';
           setPhone(latest.current);
         }
       } catch {
-        if (!disposed) { latest.current = unavailable; setPhone(unavailable); }
+        if (!disposed) { previousRaw = ''; latest.current = unavailable; setPhone(unavailable); }
       } finally { running = false; }
     }
     const sub = AppState.addEventListener('change', state => {
@@ -69,7 +72,7 @@ export function useGateway(autoReconnect: boolean) {
     action?.catch(() => setError('Android could not complete this action. Check notification access in Settings.'));
   }
   async function scanBle() {
-    if (!reader) return;
+    if (!reader) return false;
     setError('');
     try {
       const p = PermissionsAndroid.PERMISSIONS;
@@ -78,11 +81,13 @@ export function useGateway(autoReconnect: boolean) {
       const results = await PermissionsAndroid.requestMultiple(permissions);
       if (permissions.some(key => results[key] !== PermissionsAndroid.RESULTS.GRANTED)) {
         setError('Allow Bluetooth discovery in Android settings to scan. QR pairing remains available.');
-        return;
+        return false;
       }
       await reader.scanBle();
+      return true;
     } catch {
       setError('Could not start Bluetooth discovery. Check permissions and Bluetooth.');
+      return false;
     }
   }
   return {

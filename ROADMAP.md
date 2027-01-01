@@ -2,7 +2,7 @@
 
 [V0.8.2 stable](CHANGELOG.md) · [Getting started and commands](README.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**Current status** — V0.8.2 is stable. V0.9 Phase 2 is underway on beta with [hardware-free BLE development](docs/ble.md). Physical validation follows component purchase.
+**Current status** — V0.8.2 is stable. V0.9 Phase 3 is underway on beta with [hardware-free BLE development](docs/ble.md). Physical validation follows component purchase.
 
 ## Product direction and scope
 
@@ -136,7 +136,7 @@ V0.8.2 supports temporary still images. Full Unicode remains an open decision.
 
 | Target | Achievement | Status |
 | --- | --- | --- |
-| V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Phase 2 in progress |
+| V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Phase 3 in progress |
 | V0.9.1 | Portable power, controls and enclosure | Planned; physical validation required |
 | V1.0 | Complete portable MeowPod release | Planned |
 
@@ -156,7 +156,12 @@ Milestones may be split into smaller beta or patch versions after testing. Do no
 - [x] Add direct scanning, subscription, handshake, explicit sharing consent and disconnect.
 - [x] Implement track metadata, playback state, cat selection and view commands.
 - [ ] Validate the complete radio path with a physical Pod. Keep the QR relay for artwork and photos.
-- [ ] Simulate additional reconnect and fault cases before real-hardware testing.
+
+**Phase 3 · Connection UI and offline pairing practice**
+
+- [x] Show discovery, PIN verification, consent and sharing progress for the Android BLE connection.
+- [x] Open **Music & pairing → Practice pairing** without hardware or permissions. Try a wrong sample PIN, cancellation, no Pod nearby, a dropped link and reconnecting with fresh consent. The simulation stays local and never connects to a device.
+- [ ] Verify the practice flow on a phone. Actual radio pairing, reconnect and performance remain hardware tests.
 
 **Physical bring-up (USB powered)**
 

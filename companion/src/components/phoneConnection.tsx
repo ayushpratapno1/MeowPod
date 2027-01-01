@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { parsePairing, scanRelay, type ScanResult } from '../services/pairing';
-import { ScanLine } from 'lucide-react-native';
+import { PairingPractice, PairingProgress } from './PairingPractice';
+import { Bluetooth, FlaskConical, ScanLine } from 'lucide-react-native';
 import { Alert, TextInput, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useApp } from '../store/context';
@@ -9,7 +10,9 @@ import { Button, Card, PageHeader, Status, Txt } from './ui';
 
 export function PhoneConnection() {
   const { colors, gateway, leaveDemo, device } = useApp();
-  const [requesting, setRequesting] = useState(false);
+  const [practice, setPractice] = useState(false);
+  const [requesting, setRequesting] = useState<'permissions' | 'starting' | null>(null);
+  const starting = useRef(false);
   const [code, setCode] = useState('');
   const scanActive = useRef(false);
   const [pending, setPending] = useState<Extract<ScanResult, {kind:'confirm'}> | null>(null);
@@ -17,8 +20,35 @@ export function PhoneConnection() {
   const [issue,setIssue]=useState('');
   const router = useRouter();
   const phone = gateway.phone;
+  // Android queues the scan on the media worker. Keep the controls locked until
+  // the first scan snapshot arrives, with a fallback if the worker never starts.
+  useEffect(() => {
+    if (requesting !== 'starting') return;
+    function release() {
+      starting.current = false;
+      setRequesting(null);
+    }
+    if (phone?.ble || phone?.phase !== 'disconnected') {
+      release();
+      return;
+    }
+    const timer = setTimeout(release, 2500);
+    return () => clearTimeout(timer);
+  }, [requesting, phone?.ble, phone?.phase]);
   if (!phone) return null;
   const granted = phone.access === 'active' || phone.access === 'idle';
+  async function findPod() {
+    if (starting.current || !phone?.scanBle || !granted || phone.phase !== 'disconnected') return;
+    starting.current = true;
+    setIssue('');
+    setRequesting('permissions');
+    if (await phone.scanBle()) {
+      setRequesting('starting');
+    } else {
+      starting.current = false;
+      setRequesting(null);
+    }
+  }
   function confirmManual() {
     const target=parsePairing(code,false);
     if (!target) {
@@ -32,7 +62,7 @@ export function PhoneConnection() {
     ]);
   }
   async function scan() {
-    if (!phone?.scanPairing || scanActive.current || pending || !granted) return;
+    if (starting.current || !phone?.scanPairing || scanActive.current || pending || !granted) return;
     scanActive.current = true;
     setIssue('');
     setScanning(true);
@@ -52,7 +82,7 @@ export function PhoneConnection() {
   const ble = phone.ble;
   const linked = phone.snapshot?.device.connected;
   return <>
-    <PageHeader title="Music access" subtitle="Use phone playback, direct Bluetooth or the laptop relay."/>
+    <PageHeader title="Music & pairing" subtitle="Listen on this phone, connect to a Pod or use the laptop relay."/>
     <Card>
       <Txt kind="heading">Android music</Txt>
       <Status label={ACCESS_TEXT[phone.access]} tone={granted ? 'success' : 'muted'}/>
@@ -65,15 +95,16 @@ export function PhoneConnection() {
     {phone.scanBle && !pending && !scanning && (ble || phone.phase==='disconnected') && <Card>
       <Txt kind="heading">Direct Bluetooth · beta</Txt>
       {!ble ? <>
-        <Txt kind="small">Requires a real Pod running color_ble. Keep its USB monitor open for the PIN. Wokwi uses the QR option below.</Txt>
+        <Txt kind="small">For a physical Pod, open the USB monitor for its PIN. Choose practice to try pairing without hardware.</Txt>
         {Number(Platform.Version)<31 && <Txt tone="muted" kind="small">Android requires location permission for nearby Bluetooth scans on this version.</Txt>}
-        <Button label="Find my Pod" disabled={!granted} busy={requesting} onPress={async ()=>{
-          setRequesting(true);
-          setIssue('');
-          try { await phone.scanBle?.(); } finally { setRequesting(false); }
-        }}/>
+        <Button icon={Bluetooth} label={requesting==='permissions'?'Checking permissions…':requesting?'Starting scan…':'Find my Pod'}
+          disabled={!granted} busy={!!requesting} onPress={findPod}/>
+        {!requesting && <Button icon={FlaskConical} label="Practice pairing" variant="secondary"
+          onPress={()=>setPractice(true)}/>}
+        {practice && !requesting && <PairingPractice close={()=>setPractice(false)}/>}
       </> : <>
-        <Status label={ble==='scanning'?'Searching for a Pod…':ble==='connecting'?'Connecting to the Pod…':ble==='pairing'?'Enter the USB monitor PIN in Android':ble==='confirm'?'MeowLink verified · sharing off':'Sharing over Bluetooth'} tone={linked?'success':'muted'}/>
+        <PairingProgress stage={ble}/>
+        <Status label={ble==='scanning'?'Searching for one Pod · 6 seconds…':ble==='connecting'?'Checking Bluetooth services…':ble==='pairing'?'Enter the USB monitor PIN in Android':ble==='confirm'?'MeowLink verified · sharing off':'Sharing over Bluetooth'} tone={linked?'success':'muted'}/>
         {ble==='confirm' && <Txt kind="small">Continue only if you paired using your Pod’s PIN. Share title, artist and playback state, including in the background, until disconnected.</Txt>}
         {ble==='confirm' && phone.session != null && <Button label="Share music" disabled={!granted} onPress={()=>{
           if (phone.session != null) { leaveDemo(); phone.approveBle(phone.session); }
@@ -85,6 +116,7 @@ export function PhoneConnection() {
         <Button label={linked?'Disconnect Bluetooth':'Cancel'} variant="secondary" onPress={gateway.disconnect}/>
       </>}
     </Card>}
+    {!!gateway.error && <Txt tone="warning" kind="small">{gateway.error}</Txt>}
     {!ble && !requesting && <Card>
       <Txt kind="heading">Wokwi over Wi-Fi · optional</Txt>
       <Status label={linked?'MeowLink verified':phone.phase==='connected'?'Laptop paired · waiting for MeowLink':phone.phase==='disconnected'?'Sharing off':phone.phase==='retrying'?'Reconnecting…':'Connecting…'} tone={linked?'success':'muted'}/>
@@ -115,7 +147,6 @@ export function PhoneConnection() {
       </>}
       {phone.phase==='connected' && <Button label="Open MeowPod" onPress={()=>router.navigate('/')}/>}
     </Card>}
-    {!!gateway.error && <Txt tone="warning" kind="small">{gateway.error}</Txt>}
     <Button label="Back to settings" variant="ghost" onPress={()=>router.navigate('/settings')}/>
   </>;
 }
