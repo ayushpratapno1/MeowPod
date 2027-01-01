@@ -18,7 +18,8 @@ from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
 from meowpod_serial import FEATURE_FIRMWARE_INFO, FEATURE_PHOTO, upload_photo, Cmd, FEATURE_VIEW, FEATURE_STATE, FEATURE_CAT, CATS, parse_display, Link, ProtocolError, SERVICES, Session
-from meowpod_windows import Latest, Mirror, WindowsSource, observe
+from meowpod_windows import (Latest, Mirror, WindowsSource, add_transport_args,
+                             configure_transport, observe, open_transport)
 
 PORT = 8765
 ORIGINS = ("http://localhost:8081", "http://127.0.0.1:8081")
@@ -174,8 +175,8 @@ class GatewayState:
 
 class GatewayLink(Link):
     """Observe successful existing protocol operations, not a second serial client."""
-    def __init__(self, state, *args):
-        super().__init__(*args)
+    def __init__(self, state, *args, **kwargs):
+        super().__init__(*args, **kwargs)
         self.gateway = state
 
     def exchange(self, commands, timeout=12):
@@ -262,14 +263,14 @@ def firmware_version(link):
 
 
 def serial_worker(args, latest, stop, state, make_link=GatewayLink):
+    port = args.port
     delay = 1
     with (args.log_file.open("a", encoding="utf-8") if args.verbose else io.StringIO()) as log:
         while not stop.is_set():
             link = None
             try:
-                link = make_link(state, args.port, args.verbose, log)
+                link, port = open_transport(make_link, port, args, log, stop, state)
                 link.seq = secrets.randbelow(65536)
-                link.window_limit = args.window
                 session = Session(link)
                 session.hello()
                 if not link.features & FEATURE_VIEW:
@@ -288,10 +289,12 @@ def serial_worker(args, latest, stop, state, make_link=GatewayLink):
                     delay = 1
                     stop.wait(.1)
             except (OSError, TimeoutError, ProtocolError) as exc:
+                if stop.is_set():
+                    break
                 state.link_status(False, str(exc)[:240])
                 print(f"Link unavailable: {exc}; retrying in {delay}s.", flush=True)
             finally:
-                state.link_status(False, state.error or "Serial disconnected")
+                state.link_status(False, state.error or "Link disconnected")
                 if link is not None:
                     try:
                         link.close()
@@ -455,7 +458,7 @@ async def run(args, source, token):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", default="rfc2217://localhost:4000")
+    add_transport_args(parser)
     parser.add_argument("--window", type=int, choices=(1, 2, 4), default=4)
     parser.add_argument("--service", choices=("auto", *SERVICES), default="auto")
     parser.add_argument("--source", help="Optional Windows source application ID substring")
@@ -464,8 +467,10 @@ def main():
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("Live media gateway requires Windows 10/11.")
+    if not configure_transport(parser, args):
+        return
     try:
-        source = WindowsSource(args.service, args.source)
+        source = WindowsSource(args.service, args.source, metadata_only=args.metadata_only)
         if args.verbose:
             with args.log_file.open("a", encoding="utf-8"):
                 pass

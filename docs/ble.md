@@ -1,6 +1,6 @@
-# V0.9 Phase 2 · Direct Android BLE
+# V0.9 · Android and Windows BLE
 
-The experimental color_ble target routes GATT writes through the same MeowLink parser and display handler used by serial builds. Connect one central at a time, either the Android app or the Python CLI. The Android QR relay remains available for Wokwi and full image support. The USB serial targets remain available. Wokwi does not validate this radio path.
+The experimental color_ble target routes GATT writes through the same MeowLink parser and display handler used by serial builds. Connect one central at a time, either Android, the Windows bridge, the gateway or the Python CLI. The Android QR relay remains available for Wokwi and full image support. The USB serial targets remain available. Wokwi does not validate this radio path.
 
 ## Hardware-free checks
 
@@ -53,6 +53,28 @@ During sharing, MeowPod sends sanitized metadata, duration, position and playing
 
 The companion CI job runs BleWireTest.kt and FramingTest.kt with the standalone Kotlin compiler. Test the no-device timeout, permission denial, manual cancellation and return to QR pairing on a phone before buying hardware. After purchase verify Android PIN negotiation, unexpected disconnects, multiple devices, background playback, protocol timeout and fresh consent after reconnect. Measure peak heap and minimum free heap while the radio and rendering are active.
 
-## Next integration
+## Phase 4 · Windows playback over Bluetooth
 
-Add hardware-free reconnection simulations and a Windows playback adapter. Physical validation gates promotion to stable.
+Use the beta checkout. Install the optional Windows dependencies in your MeowPod Python environment. Serial and Wokwi users can keep their current installation.
+
+### Before hardware arrives
+
+```powershell
+python -m pip install -r tools/requirements-v0.9-windows-ble.txt
+python -m unittest discover -s tools -p test_windows_ble.py -v
+python tools/meowpod_windows.py --monitor --metadata-only
+```
+
+The test uses an in-memory peripheral. It checks real MeowLink frames, fragmented acknowledgements, a 51,200-byte cover, pause, cancellation and reconnect selection. Monitor mode reads the active Windows media session without connecting. Start playback to check the title, artist and progress. Press Ctrl+C to exit.
+
+### With a physical Pod
+
+1. Flash `color_ble`, leave its USB monitor open for the PIN and disconnect Android or any other central. A disconnected Pod should advertise again.
+2. Run `python tools/meowpod_windows.py --list-ble` for a six-second discovery pass. It lists service addresses without pairing or reading media.
+3. Use `python tools/meowpod_windows.py --ble AA:BB:CC:DD:EE:FF --metadata-only` with the actual address. For a single advertising Pod, `--ble` alone also works. Verify the PIN on your own Pod in the Windows pairing prompt. Cancel if you cannot verify the device.
+4. Test track changes, pause, seek, reconnect and stopping with Ctrl+C. Restart without `--metadata-only` to include cover transfers. Test a skip during upload. Compare CPU, memory and transfer time on real hardware.
+5. For the web controls, stop the standalone bridge and use `python tools/meowpod_gateway.py --ble ADDRESS` with the existing web gateway dependencies and pairing flow. Run only one host at a time.
+
+A Windows bridge process sticks to the first connected address. After a failure it closes the old session and negotiates again before sending the latest playback snapshot. If the address changes, stop the process, rescan and explicitly select the new address. To switch to Android, stop Windows first to prevent automatic reconnection. To return to serial, stop BLE, use the corresponding serial firmware and restart with `--port COM3` or use the default Wokwi endpoint. No automatic fallback sends playback to a different transport.
+
+BLE limits artwork to one outstanding request even when a Pod advertises a larger window. Metadata-only mode skips thumbnail reads and conversion entirely. Discovery, Windows pairing prompts, radio performance and long-running reconnects still require a physical Pod.

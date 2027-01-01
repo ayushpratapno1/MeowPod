@@ -184,10 +184,10 @@ def resume_index(reply,raw,commands):
     raise ProtocolError("Artwork offset is not a packet boundary")
 
 class Link:
-    def __init__(self,port,verbose=False,log_file=None):
+    def __init__(self,port,verbose=False,log_file=None,*,stop=None):
         if port.startswith("ble://"):
             from meow_ble import BlePort
-            self.port=BlePort(port[6:])
+            self.port=BlePort(port[6:],stop=stop)
         else:
             import serial
             # PySerial RFC2217 does not implement write_timeout. Local COM ports do.

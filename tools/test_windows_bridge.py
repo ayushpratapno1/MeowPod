@@ -350,6 +350,15 @@ class SourceTests(unittest.IsolatedAsyncioTestCase):
             last_updated_time=datetime.now(timezone.utc))
         self.source.manager.get_current_session.return_value = self.session
 
+    async def test_metadata_only_skips_thumbnail_io(self):
+        self.source.thumbnails = None
+        results = []
+        with patch("meowpod_windows.thumbnail_bytes", new_callable=AsyncMock) as read:
+            self.assertTrue(await self.source.poll(results.append))
+            read.assert_not_awaited()
+        self.assertEqual(results[0].title, "Song")
+        self.assertEqual(results[0].art, FALLBACK_ART)
+
     async def test_metadata_before_thumbnail_and_fresh_pause(self):
         results = []
         async def thumbnail(_):

@@ -1,6 +1,6 @@
 # MeowPod · Android and Windows companion
 
-[V0.9 Phase 2 · Direct Android BLE beta and tests](docs/ble.md)
+[V0.9 Phase 4 · Windows and Android BLE beta and tests](docs/ble.md)
 
 [V0.8.2 release notes](CHANGELOG.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [CI](https://github.com/ayushpratapno1/MeowPod/actions/workflows/ci.yml)
 
@@ -151,6 +151,9 @@ python tools/meowpod_windows.py --port COM3 --verbose
 | --- | --- |
 | `--source TEXT` | Filter by a case-insensitive substring of the Windows app ID. Replace `Comet` with the ID seen in monitor mode. This cannot select a particular browser tab. |
 | `--service auto` | Default detection. Use `spotify`, `youtube`, `apple` or `other` for an ambiguous source. Identified apps keep their own theme. This option does not select an app. |
+| `--list-ble` | Discover advertising Pods without pairing or opening a Windows media session. |
+| `--ble [ADDRESS]` | Mirror over Bluetooth using the [optional Windows BLE setup](docs/ble.md#phase-4--windows-playback-over-bluetooth). Use one host at a time. BLE uses a one-packet window. |
+| `--metadata-only` | Skip thumbnail retrieval, conversion and cover transfer. Works with monitor, BLE and serial. |
 | `--monitor` | Windows media only. No Wokwi, device or serial diagnostic log required. |
 | `--port PORT` | Both clients default to `rfc2217://localhost:4000`. Replace `COM3` with the actual wired port. |
 | `--window N` | Both clients accept `1`, `2` or `4` outstanding artwork packets. Default ceiling 4. The device can negotiate less. |

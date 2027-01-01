@@ -1,4 +1,4 @@
-"""MeowPod V0.7: read-only Windows now-playing companion (GSMTC)."""
+"""MeowPod read-only Windows now-playing companion (GSMTC) over serial or BLE."""
 import argparse
 import asyncio
 from collections import OrderedDict
@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import math
+import re
 from pathlib import Path
 import secrets
 import struct
@@ -173,22 +174,24 @@ async def thumbnail_bytes(reference):
         if not 0 < size <= MAX_THUMBNAIL:
             raise ValueError("thumbnail is empty or larger than 8 MiB")
         # Read through the projected IBuffer; the returned length is authoritative.
-        data = bytearray()
-        while len(data) < size:
-            count = min(65536, size - len(data))
+        # BytesIO.getvalue can share the completed buffer on CPython. Avoid a
+        # second full-size copy when returning a thumbnail of up to 8 MiB.
+        data = io.BytesIO()
+        while data.tell() < size:
+            count = min(65536, size - data.tell())
             result = await stream.read_async(bytearray(count), count, InputStreamOptions.NONE)
             block = bytes(result)
-            if not block:
+            if not 0 < len(block) <= count:
                 raise ValueError("truncated thumbnail")
-            data.extend(block)
-        return bytes(data)
+            data.write(block)
+        return data.getvalue()
     finally:
         stream.close()
 
 
 class WindowsSource:
     """All WinRT objects stay on the async polling thread."""
-    def __init__(self, override="auto", source_filter=None, clock=time.monotonic):
+    def __init__(self, override="auto", source_filter=None, clock=time.monotonic, *, metadata_only=False):
         from winrt.windows.media.control import (
             GlobalSystemMediaTransportControlsSessionManager,
             GlobalSystemMediaTransportControlsSessionPlaybackStatus,
@@ -203,7 +206,7 @@ class WindowsSource:
         self.art = FALLBACK_ART
         self.art_due = 0
         self.gate = MediaGate()
-        self.thumbnails = ThumbnailCache()
+        self.thumbnails = None if metadata_only else ThumbnailCache()
         self.previous_art = None
         self.art_candidate = None
 
@@ -274,7 +277,7 @@ class WindowsSource:
             self.art_due = now + (ART_SETTLE_SECONDS if previous_identity
                                   and previous_identity[0] == media.source else 0)
         publish(replace(media, art=self.art))
-        if now >= self.art_due:
+        if self.thumbnails is not None and now >= self.art_due:
             self.art_due = now + (ART_REFRESH_SECONDS if self.art[0] else 2)
             if props.thumbnail is not None:
                 try:
@@ -314,7 +317,7 @@ class Superseded(Exception):
 
 
 class Mirror:
-    """Single owner of the existing MeowLink serial protocol."""
+    """Single owner of the MeowLink connection."""
     def __init__(self, link, latest, stop, clock=time.monotonic):
         self.link = link
         self.latest = latest
@@ -412,16 +415,72 @@ class Mirror:
         self.link.events.clear()
 
 
+def add_transport_args(parser):
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--port", default="rfc2217://localhost:4000",
+                       help="Wokwi RFC2217 URL, COM port or ble://ADDRESS (default: %(default)s)")
+    group.add_argument("--ble", nargs="?", const="", metavar="ADDRESS",
+                       help="connect to one advertising Pod or specify its Bluetooth address")
+    group.add_argument("--list-ble", action="store_true", help="list nearby Pods without pairing or reading media")
+    parser.add_argument("--metadata-only", action="store_true",
+                        help="skip thumbnail retrieval, decoding and cover transfers")
+
+
+def configure_transport(parser, args):
+    """Return False for discovery only. Keep Bleak optional for all serial users."""
+    if args.ble is not None:
+        args.port = "ble://" + args.ble
+    if not args.list_ble and not args.port.startswith("ble://"):
+        return True
+    if getattr(args, "monitor", False):
+        parser.error("--monitor cannot be combined with Bluetooth discovery or sharing")
+    address = args.port[6:] if not args.list_ble else ""
+    if address and not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", address):
+        parser.error("Specify a Windows Bluetooth address from --list-ble, e.g. AA:BB:CC:DD:EE:FF")
+    try:
+        import bleak  # noqa: F401 - fail before opening the Windows media source
+    except ImportError:
+        parser.error("Install tools/requirements-v0.9-windows-ble.txt to use Bluetooth.")
+    if args.list_ble:
+        from meow_ble import scan_pods
+        try:
+            devices = asyncio.run(scan_pods())
+        except KeyboardInterrupt:
+            return False
+        except Exception as exc:
+            parser.error(f"Bluetooth scan failed ({type(exc).__name__}). Check Bluetooth and permissions.")
+        for device in devices:
+            print(f"MeowPod service at {device.address}")
+        if not devices:
+            print("No advertising Pod found. Check color_ble firmware and disconnect other hosts.")
+        return False
+    args.window = 1
+    print("BLE: pair using the PIN on your Pod's USB monitor. Ctrl+C stops sharing.", flush=True)
+    return True
+
+
+def open_transport(factory, port, args, log, stop, *prefix):
+    """Keep one peer for this process. Never auto-switch to another advertising Pod."""
+    if port.startswith("ble://"):
+        link = factory(*prefix, port, args.verbose, log, stop=stop)
+        link.window_limit = 1
+        port = "ble://" + link.port.address
+    else:
+        link = factory(*prefix, port, args.verbose, log)
+        link.window_limit = args.window
+    return link, port
+
+
 def serial_worker(args, latest, stop):
+    port = args.port
     delay = 1
     with (args.log_file.open("a", encoding="utf-8") if args.verbose else io.StringIO()) as log:
         while not stop.is_set():
             link = None
             try:
-                link = Link(args.port, args.verbose, log)
+                link, port = open_transport(Link, port, args, log, stop)
                 # Avoid reusing sequence numbers from a prior interrupted connection.
                 link.seq = secrets.randbelow(65536)
-                link.window_limit = args.window
                 Session(link).hello()
                 if not link.features & FEATURE_VIEW:
                     raise ProtocolError("Windows bridge requires V0.6.5 firmware or newer")
@@ -432,6 +491,8 @@ def serial_worker(args, latest, stop):
                     delay = 1
                     stop.wait(0.1)
             except (OSError, TimeoutError, ProtocolError) as exc:
+                if stop.is_set():
+                    break
                 print(f"Link unavailable: {exc}; retrying in {delay}s.", flush=True)
             finally:
                 if link is not None:
@@ -484,22 +545,23 @@ async def observe(source, latest, monitor=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", default="rfc2217://localhost:4000",
-                        help="Wokwi RFC2217 URL or local COM port (default: %(default)s)")
+    add_transport_args(parser)
     parser.add_argument("--window", type=int, choices=(1, 2, 4), default=4,
                         help="maximum artwork packets in flight (default: %(default)s)")
     parser.add_argument("--service", choices=("auto", *SERVICES), default="auto",
                         help="override theme for ambiguous browser media sessions")
     parser.add_argument("--source", help="optional source application ID substring")
-    parser.add_argument("--monitor", action="store_true", help="read Windows media only; no serial connection")
-    parser.add_argument("--verbose", action="store_true", help="log serial diagnostics outside monitor mode")
+    parser.add_argument("--monitor", action="store_true", help="read Windows media only; no device connection")
+    parser.add_argument("--verbose", action="store_true", help="log link diagnostics outside monitor mode")
     parser.add_argument("--log-file", type=Path, default=Path("meowpod-windows.log"),
                         help="append --verbose diagnostics (default: %(default)s)")
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("This companion requires Windows 10 (1809+) or Windows 11.")
+    if not configure_transport(parser, args):
+        return
     try:
-        source = WindowsSource(args.service, args.source)
+        source = WindowsSource(args.service, args.source, metadata_only=args.metadata_only)
     except ImportError as exc:
         parser.error(f"Install tools/requirements-v0.7-windows.txt first ({exc}).")
     if args.verbose and not args.monitor:
@@ -514,7 +576,7 @@ def main():
     if not args.monitor:
         worker = threading.Thread(target=serial_worker, args=(args, latest, stop), daemon=True)
         worker.start()
-    print("MeowPod V0.7 Windows bridge — read-only. Ctrl+C to exit.", flush=True)
+    print("MeowPod Windows bridge — read-only. Ctrl+C to exit.", flush=True)
     try:
         asyncio.run(observe(source, latest, monitor=args.monitor))
     except KeyboardInterrupt:

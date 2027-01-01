@@ -1,0 +1,2 @@
+-r requirements-v0.7-windows.txt
+bleak>=1,<3

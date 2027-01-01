@@ -2,7 +2,7 @@
 
 [V0.8.2 stable](CHANGELOG.md) · [Getting started and commands](README.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**Current status** — V0.8.2 is stable. V0.9 Phase 3 is underway on beta with [hardware-free BLE development](docs/ble.md). Physical validation follows component purchase.
+**Current status** — V0.8.2 is stable. V0.9 Phase 4 is underway on beta with [hardware-free BLE development](docs/ble.md). Physical validation follows component purchase.
 
 ## Product direction and scope
 
@@ -136,7 +136,7 @@ V0.8.2 supports temporary still images. Full Unicode remains an open decision.
 
 | Target | Achievement | Status |
 | --- | --- | --- |
-| V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Phase 3 in progress |
+| V0.9 | Physical USB prototype and BLE integration (Android and Windows) | Phase 4 in progress |
 | V0.9.1 | Portable power, controls and enclosure | Planned; physical validation required |
 | V1.0 | Complete portable MeowPod release | Planned |
 
@@ -161,7 +161,13 @@ Milestones may be split into smaller beta or patch versions after testing. Do no
 
 - [x] Show discovery, PIN verification, consent and sharing progress for the Android BLE connection.
 - [x] Open **Music & pairing → Practice pairing** without hardware or permissions. Try a wrong sample PIN, cancellation, no Pod nearby, a dropped link and reconnecting with fresh consent. The simulation stays local and never connects to a device.
-- [ ] Verify the practice flow on a phone. Actual radio pairing, reconnect and performance remain hardware tests.
+- [x] The maintainer confirmed the practice flow on a phone. Actual radio pairing, reconnect and performance remain hardware tests.
+
+**Phase 4 · Windows BLE beta**
+
+- [x] Add service discovery and the shared Bluetooth option to the Windows bridge and web gateway. Keep serial and Wokwi available.
+- [x] Exercise artwork, playback state, peer selection, cancellation and reconnect behavior with an in-memory Pod. Add optional metadata-only operation.
+- [ ] Verify the [Windows bench checklist](docs/ble.md#phase-4--windows-playback-over-bluetooth) with real hardware.
 
 **Physical bring-up (USB powered)**
 
@@ -174,7 +180,7 @@ Milestones may be split into smaller beta or patch versions after testing. Do no
 - [x] Establish a transport abstraction so serial and BLE share validated MeowLink commands and buffer ownership.
 - [ ] Define and document GATT service, characteristic roles, discovery, permission, pairing/bonding policy and MTU-aware fragmentation/reassembly. Preserve logical ACK, CRC, ordering, cancellation, recovery and single-client ownership.
 - [ ] Connect the native Android app and test real-device metadata, artwork and photo transfers without a PC gateway.
-- [ ] Add a Windows BLE transport adapter to the existing read-only Windows companion. Retain serial as fallback; specify ownership when switching host.
+- [x] Add a Windows BLE transport adapter to the existing read-only Windows companion. Retain serial as fallback; specify ownership when switching host.
 - [ ] Test disconnect, out-of-range/reconnect, dropped data, rapid track updates, image uploads and manual view controls on real hardware. Measure BLE memory, throughput and power rather than promising a speedup.
 
 **Exit criteria:** repeatable wired bring-up and real Android/Windows BLE integration, all supported modes and data transfers work with recovery, physical performance/power measurements documented and all automated and manual regressions pass.
